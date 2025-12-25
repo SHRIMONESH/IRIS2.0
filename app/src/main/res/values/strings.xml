@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name">IRIS Chennai</string>
+
+    <!-- Content Descriptions for Accessibility -->
+    <string name="camera_preview">Camera preview showing real-time environment</string>
+    <string name="detection_overlay">Object detection overlay with visual indicators</string>
+
+    <!-- Gesture Instructions -->
+    <string name="gesture_instructions">Double tap: Change verbosity\nLong press: Toggle haptics\nSwipe up/down: Adjust frequency</string>
+
+    <!-- Status Messages -->
+    <string name="system_ready">Navigation Assistant Ready</string>
+    <string name="camera_error">Camera Error</string>
+    <string name="tts_unavailable">Voice guidance unavailable</string>
+
+    <!-- Permission Messages -->
+    <string name="camera_permission_required">Camera permission required for navigation</string>
+    <string name="permission_denied">Permission denied. Please enable camera access in settings.</string>
+
+    <!-- Accessibility Labels -->
+    <string name="detection_count">%1$d objects detected</string>
+    <string name="object_detected">%1$s detected at %2$s</string>
+    <string name="distance_format">%.1f meters away</string>
+
+    <!-- Settings -->
+    <string name="verbosity_minimal">Minimal</string>
+    <string name="verbosity_balanced">Balanced</string>
+    <string name="verbosity_verbose">Verbose</string>
+</resources>
