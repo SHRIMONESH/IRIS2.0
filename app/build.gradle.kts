@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.example.iris_chennai"  // ✅ UPDATED namespace
+    namespace = "com.example.iris_chennai"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.example.iris_chennai"  // ✅ UPDATED applicationId
+        applicationId = "com.example.iris_chennai"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
@@ -76,6 +76,10 @@ android {
 
 dependencies {
 
+    // ════════════════════════════════════════════════════════════════
+    // ✅ TRIPLE BRAIN SYSTEM DEPENDENCIES
+    // ════════════════════════════════════════════════════════════════
+
     // ============================================
     // AndroidX Core & Lifecycle
     // ============================================
@@ -84,8 +88,8 @@ dependencies {
     implementation(libs.material)
     implementation(libs.androidx.activity)
     implementation(libs.androidx.constraintlayout)
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.7.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
 
     // ============================================
     // Testing
@@ -94,8 +98,12 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 
+    // ════════════════════════════════════════════════════════════════
+    // 🧠 BRAIN 1: YOLO OBJECT DETECTION
+    // ════════════════════════════════════════════════════════════════
+
     // ============================================
-    // CameraX - For real-time object detection
+    // CameraX - For real-time camera feed
     // ============================================
     val cameraxVersion = "1.3.1"
     implementation("androidx.camera:camera-core:$cameraxVersion")
@@ -114,43 +122,71 @@ dependencies {
     implementation("org.tensorflow:tensorflow-lite-gpu-api:$tfLiteVersion")
     implementation("org.tensorflow:tensorflow-lite-gpu-delegate-plugin:0.4.4")
 
-    // ============================================
-    // Coroutines - For LLM async operations
-    // ✅ CRITICAL: Required for LLMGuidanceEngine
-    // ============================================
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3")
+    // ════════════════════════════════════════════════════════════════
+    // 🧠 BRAIN 2: LLM VOICE GUIDANCE (Groq API)
+    // ════════════════════════════════════════════════════════════════
 
     // ============================================
-    // Networking - For Groq API calls
-    // ✅ NEW: OkHttp is OPTIONAL but recommended
-    // The LLM engine uses HttpURLConnection by default
+    // Coroutines - For async LLM API calls
+    // ✅ CRITICAL: Required for VoiceManager & GroqBrain
+    // ============================================
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.0")
+
+    // ============================================
+    // Networking - For Groq API communication
+    // ✅ Required for LLM vision + text responses
     // ============================================
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
 
     // ============================================
-    // JSON - For API request/response parsing
-    // ✅ CRITICAL: Required for LLM API communication
-    // Note: org.json is included in Android SDK, but
-    // explicit dependency ensures latest version
+    // JSON Parsing - For API request/response
+    // ✅ CRITICAL: Required for Groq API format
     // ============================================
-    implementation("org.json:json:20231013")
+    implementation("org.json:json:20240303")
+
+    // ════════════════════════════════════════════════════════════════
+    // 🧠 BRAIN 3: GPS NAVIGATION
+    // ════════════════════════════════════════════════════════════════
 
     // ============================================
-    // Location Services (Optional)
-    // Can be used for future location-aware features
+    // ✅ Google Play Services - Location
+    // FusedLocationProviderClient for GPS
+    // Geocoder for address reverse lookup
     // ============================================
-    implementation("com.google.android.gms:play-services-location:21.1.0")
+    implementation("com.google.android.gms:play-services-location:21.3.0")
+
+    // ============================================
+    // Google Play Services - Base (required)
+    // ============================================
+    implementation("com.google.android.gms:play-services-base:18.5.0")
+    implementation("com.google.android.gms:play-services-tasks:18.2.0")
+
+    // ════════════════════════════════════════════════════════════════
+    // 🌐 OPTIONAL: MULTILINGUAL SUPPORT
+    // ════════════════════════════════════════════════════════════════
+
+    // ============================================
+    // ✅ Google ML Kit - On-Device Translation
+    // FREE & OFFLINE Tamil/Hindi Translation
+    // Downloads model once (~30-40MB), then offline
+    // ============================================
+    implementation("com.google.mlkit:translate:17.0.2")
 }
 
-// ============================================
-// Force TensorFlow Lite version consistency
-// Prevents conflicts between dependencies
-// ============================================
+// ════════════════════════════════════════════════════════════════
+// DEPENDENCY RESOLUTION - Prevent Version Conflicts
+// ════════════════════════════════════════════════════════════════
 configurations.all {
     resolutionStrategy {
+        // TensorFlow Lite consistency (Brain 1)
         force("org.tensorflow:tensorflow-lite:2.14.0")
         force("org.tensorflow:tensorflow-lite-gpu:2.14.0")
+
+        // Google Play Services consistency (Brain 3)
+        force("com.google.android.gms:play-services-base:18.5.0")
+        force("com.google.android.gms:play-services-tasks:18.2.0")
+        force("com.google.android.gms:play-services-location:21.3.0")
     }
 }

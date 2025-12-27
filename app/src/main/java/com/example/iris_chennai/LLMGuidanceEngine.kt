@@ -3,17 +3,22 @@ package com.example.iris_chennai
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import android.util.Base64
 import android.util.Log
+import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.nl.translate.TranslateLanguage
+import com.google.mlkit.nl.translate.Translation
+import com.google.mlkit.nl.translate.Translator
+import com.google.mlkit.nl.translate.TranslatorOptions
 import kotlinx.coroutines.*
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.util.*
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
@@ -21,8 +26,8 @@ import kotlin.math.abs
 data class DetectedObject(
     val label: String,
     val confidence: Float,
-    val distance: Float,      // meters
-    val horizontalPosition: String,  // "left", "center", "right"
+    val distance: Float,
+    val horizontalPosition: String,
     val bbox: FloatArray
 ) {
     override fun equals(other: Any?): Boolean {
@@ -44,85 +49,120 @@ data class DetectedObject(
 
 data class PrioritizedObject(
     val obj: DetectedObject,
-    val priority: String,     // "HIGH", "MEDIUM", "LOW"
+    val priority: String,
     val urgencyLevel: Int
 )
 
 class LLMGuidance(
     private val context: Context,
-    private val groqApiKey: String
+    private val groqApiKey: String,
+    private val language: String = "ta"  // "ta" for Tamil, "en" for English
 ) {
 
     companion object {
         private const val TAG = "LLMGuidance"
 
-        // Timing constants
-        private const val MIN_TIME_BETWEEN_LLMS_MS = 3000L
-        private const val MIN_TIME_AFTER_SPEECH_MS = 4000L
-        private const val SCENE_STABILITY_FRAMES = 3
-
-        // Narration constants
-        private const val NARRATION_INTERVAL_MS = 12_000L  // 12 seconds
-        private const val NARRATION_FRAME_MULTIPLE = 100   // every 100 frames
-
         // Distance thresholds (meters)
-        private const val IMMEDIATE_DISTANCE = 1.5f
-        private const val NEAR_DISTANCE = 3.0f
-        private const val MID_DISTANCE = 5.0f
+        private const val CRITICAL_DISTANCE = 1.0f
+        private const val WARNING_DISTANCE = 2.5f
+        private const val AWARENESS_DISTANCE = 5.0f
+
+        // Timing
+        private const val MIN_TIME_BETWEEN_CRITICAL_ALERTS_MS = 3000L
+        private const val MIN_TIME_BETWEEN_WARNINGS_MS = 5000L
+        private const val MIN_TIME_BETWEEN_VIBRATIONS_MS = 3000L
+        private const val NARRATION_INTERVAL_MS = 25_000L
+        private const val MIN_TIME_BETWEEN_NARRATIONS_MS = 20_000L
+
+        private const val SCENE_STABILITY_FRAMES = 4
     }
 
     // TTS engine
     private var tts: TextToSpeech? = null
     private var isTtsReady = false
 
-    // Speech state tracking
+    // ML Kit Translator (English → Tamil)
+    private var translator: Translator? = null
+    private var isTranslatorReady = false
+
+    // Vibrator
+    private val vibrator: Vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+
+    // State tracking
     @Volatile private var isSpeaking = false
-    @Volatile private var lastSpeechStartTime = 0L
-    @Volatile private var lastSpeechEndTime = 0L
+    @Volatile private var lastCriticalAlertTime = 0L
+    @Volatile private var lastWarningTime = 0L
+    @Volatile private var lastVibrationTime = 0L
+    @Volatile private var lastNarrationTime = 0L
+    @Volatile private var lastNarrationCompletionTime = 0L
+    private var lastAlertedObject: String? = null
 
-    // LLM request throttling
-    @Volatile private var lastLLMRequestTime = 0L
-
-    // Scene stability tracking
+    // Scene stability
     private val recentObjectCounts = mutableListOf<Int>()
     private var stableFrameCount = 0
-
-    // Frame counting for periodic narration
     private var frameCount = 0L
-    private var lastNarrationTime = 0L
-    private var lastNarrationObjectCount = 0
 
-    // HTTP client for Groq API
+    // HTTP client
     private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
-    // Coroutine scope
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
     init {
+        Log.d(TAG, "═══════════════════════════════════════════════════")
+        Log.d(TAG, "🚀 LLMGuidance Initialization Starting...")
+        Log.d(TAG, "   Language requested: $language")
+        Log.d(TAG, "═══════════════════════════════════════════════════")
+
         initializeTTS()
+        initializeMLKitTranslator()
+
+        // Check status after 5 seconds
+        scope.launch {
+            delay(5000)
+            checkTranslationStatus()
+        }
     }
 
+    /**
+     * Initialize Android TTS with Tamil
+     */
     private fun initializeTTS() {
+        Log.d(TAG, "🔄 Initializing TTS...")
+
         tts = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale.US
-                tts?.setSpeechRate(1.1f)
+                val locale = if (language == "ta") {
+                    Locale("ta", "IN")
+                } else {
+                    Locale.US
+                }
+
+                val result = tts?.setLanguage(locale)
+
+                if (result == TextToSpeech.LANG_MISSING_DATA ||
+                    result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    Log.w(TAG, "⚠️ Tamil TTS not fully supported. Using available voice.")
+                } else {
+                    Log.d(TAG, "✅ Tamil TTS ready! Locale: $locale")
+                }
+
+                tts?.setSpeechRate(0.9f)
                 isTtsReady = true
-                Log.d(TAG, "✅ TTS initialized")
 
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
                         isSpeaking = true
-                        lastSpeechStartTime = System.currentTimeMillis()
-                        Log.d(TAG, "🎤 Speech started: $utteranceId")
+                        Log.d(TAG, "🎤 Speaking utterance: $utteranceId")
                     }
 
                     override fun onDone(utteranceId: String?) {
                         isSpeaking = false
-                        lastSpeechEndTime = System.currentTimeMillis()
+                        if (utteranceId?.startsWith("narration") == true) {
+                            lastNarrationCompletionTime = System.currentTimeMillis()
+                        }
                         Log.d(TAG, "✅ Speech completed: $utteranceId")
                     }
 
@@ -132,111 +172,477 @@ class LLMGuidance(
                     }
                 })
             } else {
-                Log.e(TAG, "❌ TTS initialization failed")
+                Log.e(TAG, "❌ TTS initialization failed with status: $status")
             }
         }
     }
 
     /**
-     * Main entry point: analyze scene and provide guidance
+     * Initialize ML Kit Translator (English → Tamil)
+     */
+    private fun initializeMLKitTranslator() {
+        Log.d(TAG, "═══════════════════════════════════════════════════")
+        Log.d(TAG, "🔧 ML Kit Translator Initialization")
+        Log.d(TAG, "   Target language: $language")
+        Log.d(TAG, "═══════════════════════════════════════════════════")
+
+        if (language != "ta") {
+            Log.w(TAG, "⚠️ Language is NOT 'ta', it's '$language' - Translation DISABLED")
+            isTranslatorReady = true
+            return
+        }
+
+        Log.d(TAG, "✅ Tamil mode confirmed - Setting up translator...")
+
+        val options = TranslatorOptions.Builder()
+            .setSourceLanguage(TranslateLanguage.ENGLISH)
+            .setTargetLanguage(TranslateLanguage.TAMIL)
+            .build()
+
+        translator = Translation.getClient(options)
+        Log.d(TAG, "✅ Translator client created")
+
+        Log.d(TAG, "📥 Starting Tamil model download (30-60 seconds)...")
+        Log.d(TAG, "   Size: ~30-40 MB")
+        Log.d(TAG, "   Requires: Internet connection (once)")
+
+        // Try with WiFi first
+        val conditions = DownloadConditions.Builder()
+            .requireWifi()
+            .build()
+
+        translator?.downloadModelIfNeeded(conditions)
+            ?.addOnSuccessListener {
+                isTranslatorReady = true
+                Log.d(TAG, "═══════════════════════════════════════════════════")
+                Log.d(TAG, "✅✅✅ TAMIL MODEL READY - TRANSLATION ENABLED ✅✅✅")
+                Log.d(TAG, "═══════════════════════════════════════════════════")
+            }
+            ?.addOnFailureListener { exception ->
+                Log.e(TAG, "❌ WiFi download failed: ${exception.message}")
+                Log.d(TAG, "🔄 Retrying without WiFi requirement...")
+
+                val fallbackConditions = DownloadConditions.Builder().build()
+                translator?.downloadModelIfNeeded(fallbackConditions)
+                    ?.addOnSuccessListener {
+                        isTranslatorReady = true
+                        Log.d(TAG, "═══════════════════════════════════════════════════")
+                        Log.d(TAG, "✅✅✅ TAMIL MODEL READY (Mobile Data) ✅✅✅")
+                        Log.d(TAG, "═══════════════════════════════════════════════════")
+                    }
+                    ?.addOnFailureListener { fallbackException ->
+                        Log.e(TAG, "═══════════════════════════════════════════════════")
+                        Log.e(TAG, "❌❌❌ CRITICAL ERROR: TAMIL MODEL DOWNLOAD FAILED ❌❌❌")
+                        Log.e(TAG, "   Error: ${fallbackException.message}")
+                        Log.e(TAG, "   Translation will NOT work - Using English only")
+                        Log.e(TAG, "═══════════════════════════════════════════════════")
+                    }
+            }
+    }
+
+    /**
+     * Main entry point
      */
     fun analyzeScene(
         detections: List<DetectedObject>,
         frameBitmap: Bitmap? = null
     ) {
         frameCount++
-
         val now = System.currentTimeMillis()
 
-        // Check if speech is in progress
-        if (isSpeaking) {
-            val elapsed = now - lastSpeechStartTime
-            Log.d(TAG, "⏸️ Speech in progress, waiting... ($elapsed ms)")
-            return
-        }
-
-        // Check minimum time since last speech
-        val timeSinceLastSpeech = now - lastSpeechEndTime
-        if (lastSpeechEndTime > 0 && timeSinceLastSpeech < MIN_TIME_AFTER_SPEECH_MS) {
-            Log.d(TAG, "⏱️ Too soon: ${timeSinceLastSpeech}ms < ${MIN_TIME_AFTER_SPEECH_MS}ms")
-            return
-        }
-
-        // Update scene stability
         updateSceneStability(detections.size)
+        if (!isSceneStable()) return
 
-        if (!isSceneStable()) {
-            Log.d(TAG, "📊 Scene unstable: $stableFrameCount/$SCENE_STABILITY_FRAMES frames")
+        val critical = detections.filter { it.distance < CRITICAL_DISTANCE }
+        val warning = detections.filter { it.distance >= CRITICAL_DISTANCE && it.distance < WARNING_DISTANCE }
+        val awareness = detections.filter { it.distance >= WARNING_DISTANCE && it.distance < AWARENESS_DISTANCE }
+
+        val primary = findPrimaryObstacle(critical, warning)
+
+        if (primary != null || critical.isNotEmpty() || warning.isNotEmpty()) {
+            Log.d(TAG, "🎯 Critical: ${critical.size} | Warning: ${warning.size} | Primary: ${primary?.obj?.label}")
+        }
+
+        // Priority 1: Critical danger
+        if (primary != null && primary.obj.distance < CRITICAL_DISTANCE) {
+            handleCriticalDanger(primary, now)
             return
         }
 
-        // Categorize objects by distance
-        val immediate = detections.filter { it.distance < IMMEDIATE_DISTANCE }
-        val near = detections.filter { it.distance >= IMMEDIATE_DISTANCE && it.distance < NEAR_DISTANCE }
-        val mid = detections.filter { it.distance >= NEAR_DISTANCE && it.distance < MID_DISTANCE }
+        // Priority 2: Warning
+        if (primary != null && !isSpeaking) {
+            handleWarning(primary, now)
+            return
+        }
 
-        // Find primary object to warn about
-        val primary = findPrimaryObject(detections, immediate, near, mid)
+        // Priority 3: Background narration
+        if (!isSpeaking && frameBitmap != null) {
+            val timeSinceNarration = now - lastNarrationTime
+            val timeSinceCompleted = now - lastNarrationCompletionTime
 
-        // Log scene analysis
-        logSceneAnalysis(detections, immediate, near, mid, primary)
-
-        // 1. Handle immediate warnings (short callouts)
-        handleImmediateGuidance(primary, now)
-
-        // 2. Handle periodic scene narration (with image)
-        handlePeriodicNarration(detections, immediate, near, mid, frameBitmap, now)
+            if (timeSinceNarration >= NARRATION_INTERVAL_MS &&
+                timeSinceCompleted >= MIN_TIME_BETWEEN_NARRATIONS_MS) {
+                handleNarration(detections, now)
+            }
+        }
     }
 
-    private fun handleImmediateGuidance(primary: PrioritizedObject?, now: Long) {
-        if (primary == null) return
-
-        val timeSinceLastLLM = now - lastLLMRequestTime
-
-        // Check if we can make LLM request
-        if (timeSinceLastLLM < MIN_TIME_BETWEEN_LLMS_MS) {
-            Log.d(TAG, "⏭️ LLM throttled (${timeSinceLastLLM}ms < ${MIN_TIME_BETWEEN_LLMS_MS}ms), using fallback")
-            speakFallbackGuidance(primary)
-            return
+    private fun findPrimaryObstacle(
+        critical: List<DetectedObject>,
+        warning: List<DetectedObject>
+    ): PrioritizedObject? {
+        critical.firstOrNull { it.horizontalPosition == "center" }?.let {
+            return PrioritizedObject(it, "CRITICAL_CENTER", 5)
         }
-
-        // Request LLM-powered guidance
-        lastLLMRequestTime = now
-        requestLLMGuidance(primary)
+        critical.firstOrNull()?.let {
+            return PrioritizedObject(it, "CRITICAL", 4)
+        }
+        warning.firstOrNull { it.horizontalPosition == "center" }?.let {
+            return PrioritizedObject(it, "WARNING_CENTER", 3)
+        }
+        warning.firstOrNull()?.let {
+            return PrioritizedObject(it, "WARNING", 2)
+        }
+        return null
     }
 
-    private fun handlePeriodicNarration(
-        detections: List<DetectedObject>,
-        immediate: List<DetectedObject>,
-        near: List<DetectedObject>,
-        mid: List<DetectedObject>,
-        frameBitmap: Bitmap?,
-        now: Long
-    ) {
-        // Only narrate periodically
-        val shouldNarrateByTime = (now - lastNarrationTime) >= NARRATION_INTERVAL_MS
-        val shouldNarrateByFrame = (frameCount % NARRATION_FRAME_MULTIPLE) == 0L
+    /**
+     * Critical danger handler
+     */
+    private fun handleCriticalDanger(primary: PrioritizedObject, now: Long) {
+        val obj = primary.obj
+        val objectKey = "${obj.label}_${obj.horizontalPosition}"
 
-        if (!shouldNarrateByTime && !shouldNarrateByFrame) return
-
-        // Skip if scene hasn't changed
-        if (detections.size == lastNarrationObjectCount) {
-            Log.d(TAG, "🔄 Scene unchanged, skipping narration")
+        val timeSinceAlert = now - lastCriticalAlertTime
+        if (timeSinceAlert < MIN_TIME_BETWEEN_CRITICAL_ALERTS_MS &&
+            lastAlertedObject == objectKey) {
             return
         }
 
-        // Must have bitmap for vision narration
-        if (frameBitmap == null) {
-            Log.w(TAG, "⚠️ No bitmap for narration")
+        lastCriticalAlertTime = now
+        lastAlertedObject = objectKey
+
+        triggerCriticalVibration()
+
+        if (!isSpeaking) {
+            requestGuidanceAndSpeak(obj, "CRITICAL")
+        }
+    }
+
+    /**
+     * Warning handler
+     */
+    private fun handleWarning(primary: PrioritizedObject, now: Long) {
+        val obj = primary.obj
+        val objectKey = "${obj.label}_${obj.horizontalPosition}"
+
+        val timeSinceWarning = now - lastWarningTime
+        if (timeSinceWarning < MIN_TIME_BETWEEN_WARNINGS_MS &&
+            lastAlertedObject == objectKey) {
             return
         }
 
+        lastWarningTime = now
+        lastAlertedObject = objectKey
+
+        val timeSinceVibration = now - lastVibrationTime
+        if (timeSinceVibration >= MIN_TIME_BETWEEN_VIBRATIONS_MS) {
+            triggerWarningVibration(obj.horizontalPosition)
+            lastVibrationTime = now
+        }
+
+        requestGuidanceAndSpeak(obj, "WARNING")
+    }
+
+    /**
+     * Vibration patterns
+     */
+    private fun triggerCriticalVibration() {
+        val effect = VibrationEffect.createOneShot(800, VibrationEffect.DEFAULT_AMPLITUDE)
+        vibrator.vibrate(effect)
+        Log.d(TAG, "📳 CRITICAL vibration")
+    }
+
+    private fun triggerWarningVibration(position: String) {
+        val effect = when (position) {
+            "left" -> VibrationEffect.createWaveform(longArrayOf(0, 200, 300, 200), -1)
+            "right" -> VibrationEffect.createWaveform(longArrayOf(0, 200, 300, 200, 300, 150), -1)
+            else -> VibrationEffect.createOneShot(400, 180)
+        }
+        vibrator.vibrate(effect)
+        Log.d(TAG, "📳 Warning vibration: $position")
+    }
+
+    /**
+     * 🆓 FREE METHOD: English LLM → ML Kit (EN→TA) → Android TTS
+     */
+    private fun requestGuidanceAndSpeak(obj: DetectedObject, urgency: String) {
+        scope.launch(Dispatchers.IO) {
+            try {
+                Log.d(TAG, "───────────────────────────────────────────────────")
+                Log.d(TAG, "🎯 New Guidance Request")
+                Log.d(TAG, "   Object: ${obj.label}")
+                Log.d(TAG, "   Urgency: $urgency")
+                Log.d(TAG, "───────────────────────────────────────────────────")
+
+                // Step 1: Get English guidance from Groq LLM
+                val englishPrompt = buildEnglishGuidancePrompt(obj, urgency)
+                Log.d(TAG, "📤 Calling Groq API...")
+                val englishText = callGroqAPI(englishPrompt)
+
+                if (englishText != null) {
+                    val cleanEnglish = englishText.trim()
+                        .removePrefix("\"").removeSuffix("\"")
+                        .trim()
+
+                    Log.d(TAG, "✅ Groq Response:")
+                    Log.d(TAG, "   English: $cleanEnglish")
+
+                    // Step 2: Translate to Tamil using ML Kit
+                    val finalText = if (language == "ta") {
+                        Log.d(TAG, "🔄 Starting Tamil translation...")
+                        translateToTamilMLKit(cleanEnglish) ?: cleanEnglish
+                    } else {
+                        Log.d(TAG, "ℹ️ English mode - skipping translation")
+                        cleanEnglish
+                    }
+
+                    Log.d(TAG, "🔊 Final text to speak: $finalText")
+                    Log.d(TAG, "───────────────────────────────────────────────────")
+
+                    // Step 3: Speak using Android TTS
+                    withContext(Dispatchers.Main) {
+                        speakTamil(finalText)
+                    }
+                } else {
+                    Log.e(TAG, "❌ LLM returned null")
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "❌ Error in requestGuidanceAndSpeak: ${e.message}", e)
+            }
+        }
+    }
+
+    /**
+     * Build English prompt for LLM
+     */
+    private fun buildEnglishGuidancePrompt(obj: DetectedObject, urgency: String): String {
+        return when (urgency) {
+            "CRITICAL" -> """
+You are a navigation assistant for blind people. This is urgent.
+
+Situation:
+- Object: ${obj.label}
+- Position: ${when(obj.horizontalPosition) {
+                "center" -> "directly ahead"
+                "left" -> "on your left"
+                "right" -> "on your right"
+                else -> obj.horizontalPosition
+            }}
+- Distance: very close (${String.format("%.1f", obj.distance)} meters)
+
+Give ONE clear, calm warning in simple English (10-15 words).
+
+Examples:
+- "Attention, a car is directly ahead, stop now"
+- "Motorcycle on your left, move right carefully"
+- "Person standing in front of you, walk slowly"
+
+English only:
+""".trimIndent()
+
+            "WARNING" -> """
+You are a navigation assistant for blind people.
+
+Situation:
+- Object: ${obj.label}
+- Position: ${when(obj.horizontalPosition) {
+                "center" -> "ahead"
+                "left" -> "on your left"
+                "right" -> "on your right"
+                else -> obj.horizontalPosition
+            }}
+- Distance: approaching (${String.format("%.1f", obj.distance)} meters)
+
+Give ONE calm, clear guidance in simple English (8-12 words).
+
+Examples:
+- "Bus approaching ahead, be careful"
+- "Table on your left, move right"
+- "Person walking on your right"
+
+English only:
+""".trimIndent()
+
+            else -> ""
+        }
+    }
+
+    /**
+     * 🆓 FREE: Translate English → Tamil using ML Kit
+     */
+    private suspend fun translateToTamilMLKit(englishText: String): String? = withContext(Dispatchers.IO) {
+        Log.d(TAG, "   ┌─────────────────────────────────────")
+        Log.d(TAG, "   │ 🔄 TRANSLATION ATTEMPT")
+        Log.d(TAG, "   ├─────────────────────────────────────")
+        Log.d(TAG, "   │ Language: $language")
+        Log.d(TAG, "   │ Translator null: ${translator == null}")
+        Log.d(TAG, "   │ Translator ready: $isTranslatorReady")
+        Log.d(TAG, "   │ Input: $englishText")
+        Log.d(TAG, "   └─────────────────────────────────────")
+
+        if (translator == null) {
+            Log.e(TAG, "   ❌ Translator is NULL - Cannot translate!")
+            return@withContext englishText
+        }
+
+        if (!isTranslatorReady) {
+            Log.w(TAG, "   ⚠️ Translator not ready - Model still downloading")
+            return@withContext englishText
+        }
+
+        try {
+            Log.d(TAG, "   📤 Sending to ML Kit...")
+
+            val result = suspendCancellableCoroutine<String?> { continuation ->
+                translator?.translate(englishText)
+                    ?.addOnSuccessListener { translatedText ->
+                        Log.d(TAG, "   ✅ ML Kit SUCCESS!")
+                        Log.d(TAG, "   │ Tamil: $translatedText")
+                        continuation.resume(translatedText, null)
+                    }
+                    ?.addOnFailureListener { exception ->
+                        Log.e(TAG, "   ❌ ML Kit FAILED: ${exception.message}")
+                        continuation.resume(null, null)
+                    }
+            }
+
+            if (result != null && result.isNotEmpty()) {
+                Log.d(TAG, "   ✅✅✅ TRANSLATION SUCCESS ✅✅✅")
+                result
+            } else {
+                Log.w(TAG, "   ⚠️ Empty result - Using English")
+                englishText
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "   ❌ Exception: ${e.message}", e)
+            englishText
+        }
+    }
+
+    /**
+     * Speak Tamil text using Android TTS
+     */
+    private fun speakTamil(text: String) {
+        if (!isTtsReady) {
+            Log.w(TAG, "⚠️ TTS not ready")
+            return
+        }
+
+        Log.d(TAG, "🔊 Starting TTS speech: $text")
+
+        val params = Bundle().apply {
+            putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, "guidance_${System.currentTimeMillis()}")
+        }
+
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, "guidance")
+    }
+
+    /**
+     * Background narration
+     */
+    private fun handleNarration(detections: List<DetectedObject>, now: Long) {
         lastNarrationTime = now
-        lastNarrationObjectCount = detections.size
 
-        Log.d(TAG, "🎬 Triggering scene narration (frame: $frameCount)")
+        scope.launch(Dispatchers.IO) {
+            try {
+                val englishPrompt = buildNarrationPrompt(detections)
+                val englishNarration = callGroqAPI(englishPrompt)
 
-        requestSceneNarration(detections, immediate, near, mid, frameBitmap)
+                if (englishNarration != null) {
+                    val cleanEnglish = englishNarration.trim()
+                        .removePrefix("\"").removeSuffix("\"")
+                        .trim()
+
+                    val tamilNarration = if (language == "ta" && isTranslatorReady) {
+                        translateToTamilMLKit(cleanEnglish) ?: cleanEnglish
+                    } else {
+                        cleanEnglish
+                    }
+
+                    Log.i(TAG, "🎬 Narration: $tamilNarration")
+
+                    withContext(Dispatchers.Main) {
+                        speakTamil(tamilNarration)
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "❌ Narration error: ${e.message}")
+            }
+        }
+    }
+
+    private fun buildNarrationPrompt(detections: List<DetectedObject>): String {
+        val counts = detections.groupBy { it.label }.mapValues { it.value.size }
+        val summary = counts.entries.joinToString(", ") { (label, count) ->
+            if (count > 1) "$count ${label}s" else "one $label"
+        }
+
+        return """
+You are a navigation assistant for blind people. Describe the surroundings calmly.
+
+Detected: $summary
+
+Describe the environment in 1-2 calm, simple English sentences.
+
+Example: "There are a few people around you. A chair is on your right side."
+
+English only:
+""".trimIndent()
+    }
+
+    /**
+     * Call Groq API (English prompts)
+     */
+    private suspend fun callGroqAPI(prompt: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val messagesArray = JSONArray()
+
+            messagesArray.put(JSONObject().apply {
+                put("role", "user")
+                put("content", prompt)
+            })
+
+            val requestBody = JSONObject().apply {
+                put("model", "llama-3.3-70b-versatile")
+                put("messages", messagesArray)
+                put("max_completion_tokens", 80)
+                put("temperature", 0.4)
+            }
+
+            val request = Request.Builder()
+                .url("https://api.groq.com/openai/v1/chat/completions")
+                .addHeader("Authorization", "Bearer $groqApiKey")
+                .post(requestBody.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    Log.e(TAG, "Groq API failed: ${response.code}")
+                    return@withContext null
+                }
+
+                val body = response.body?.string() ?: return@withContext null
+                val json = JSONObject(body)
+                json.getJSONArray("choices")
+                    .getJSONObject(0)
+                    .getJSONObject("message")
+                    .getString("content")
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Groq API error: ${e.message}", e)
+            null
+        }
     }
 
     private fun updateSceneStability(objectCount: Int) {
@@ -245,11 +651,8 @@ class LLMGuidance(
             recentObjectCounts.removeAt(0)
         }
 
-        // Check if counts are similar (within ±1)
         if (recentObjectCounts.size == SCENE_STABILITY_FRAMES) {
-            val isStable = recentObjectCounts.zipWithNext().all { (a, b) ->
-                abs(a - b) <= 1
-            }
+            val isStable = recentObjectCounts.zipWithNext().all { (a, b) -> abs(a - b) <= 2 }
             stableFrameCount = if (isStable) SCENE_STABILITY_FRAMES else 0
         } else {
             stableFrameCount = recentObjectCounts.size
@@ -258,356 +661,46 @@ class LLMGuidance(
 
     private fun isSceneStable(): Boolean = stableFrameCount >= SCENE_STABILITY_FRAMES
 
-    private fun findPrimaryObject(
-        all: List<DetectedObject>,
-        immediate: List<DetectedObject>,
-        near: List<DetectedObject>,
-        mid: List<DetectedObject>
-    ): PrioritizedObject? {
-        // Prioritize immediate threats
-        immediate.firstOrNull()?.let {
-            return PrioritizedObject(it, "HIGH", 3)
-        }
+    /**
+     * 🔍 Diagnostic function - Check translation status
+     */
+    fun checkTranslationStatus() {
+        Log.d(TAG, "")
+        Log.d(TAG, "═══════════════════════════════════════════════════")
+        Log.d(TAG, "🔍 TRANSLATION STATUS CHECK")
+        Log.d(TAG, "═══════════════════════════════════════════════════")
+        Log.d(TAG, "Language setting: $language")
+        Log.d(TAG, "Translator ready: $isTranslatorReady")
+        Log.d(TAG, "Translator null: ${translator == null}")
+        Log.d(TAG, "TTS ready: $isTtsReady")
+        Log.d(TAG, "Speaking: $isSpeaking")
 
-        // Then near obstacles in center path
-        near.firstOrNull { it.horizontalPosition == "center" }?.let {
-            return PrioritizedObject(it, "MEDIUM", 2)
-        }
-
-        // Then any near object
-        near.firstOrNull()?.let {
-            return PrioritizedObject(it, "LOW", 1)
-        }
-
-        // Then mid-range for awareness
-        mid.firstOrNull()?.let {
-            return PrioritizedObject(it, "LOW", 1)
-        }
-
-        return null
-    }
-
-    private fun logSceneAnalysis(
-        all: List<DetectedObject>,
-        immediate: List<DetectedObject>,
-        near: List<DetectedObject>,
-        mid: List<DetectedObject>,
-        primary: PrioritizedObject?
-    ) {
-        Log.d(TAG, "🤖 LLM ANALYSIS REQUEST - Input: ${all.size} objects")
-        Log.d(TAG, "═══════════════════════════════════════")
-        Log.d(TAG, "📊 SCENE: ${all.size} objects")
-        Log.d(TAG, "   🔴 IMMEDIATE: ${immediate.size}")
-        Log.d(TAG, "   🟠 NEAR: ${near.size}")
-        Log.d(TAG, "   🟢 MID: ${mid.size}")
-        primary?.let {
-            val distLabel = getDistanceLabel(it.obj.distance)
-            Log.i(TAG, "🎯 PRIMARY: ${it.obj.label} ${it.obj.horizontalPosition} [$distLabel] Priority: ${it.priority}")
-        }
-        Log.d(TAG, "═══════════════════════════════════════")
-    }
-
-    private fun getDistanceLabel(dist: Float): String = when {
-        dist < IMMEDIATE_DISTANCE -> "immediate"
-        dist < NEAR_DISTANCE -> "close"
-        dist < MID_DISTANCE -> "mid"
-        else -> "far"
-    }
-
-    private fun speakFallbackGuidance(primary: PrioritizedObject) {
-        val message = "${primary.obj.label} ${primary.obj.horizontalPosition} ${getDistanceLabel(primary.obj.distance)}"
-        speak(message, "fallback_${System.currentTimeMillis()}")
-    }
-
-    private fun requestLLMGuidance(primary: PrioritizedObject) {
-        scope.launch(Dispatchers.IO) {
-            try {
-                val prompt = buildGuidancePrompt(primary)
-                val response = callGroqTextAPI(prompt, maxTokens = 60)
-
-                if (response != null) {
-                    val cleanResponse = response.trim().lowercase(Locale.US)
-                    Log.i(TAG, "✅ LLM SUCCESS (${response.length}/${prompt.length}): $cleanResponse")
-                    withContext(Dispatchers.Main) {
-                        speak(cleanResponse, "llm_${System.currentTimeMillis()}")
-                    }
-                } else {
-                    Log.w(TAG, "⚠️ LLM returned null, using fallback")
-                    withContext(Dispatchers.Main) {
-                        speakFallbackGuidance(primary)
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "❌ LLM request failed: ${e.message}")
-                withContext(Dispatchers.Main) {
-                    speakFallbackGuidance(primary)
-                }
+        if (language == "ta") {
+            if (translator == null) {
+                Log.e(TAG, "❌ PROBLEM: Translator is NULL!")
+                Log.e(TAG, "   Check ML Kit dependency in build.gradle")
+            } else if (!isTranslatorReady) {
+                Log.w(TAG, "⚠️ PROBLEM: Model not downloaded yet")
+                Log.w(TAG, "   Wait 30-60 seconds for download")
+                Log.w(TAG, "   Check internet connection")
+            } else {
+                Log.d(TAG, "✅✅✅ Everything Ready - Tamil Translation Active! ✅✅✅")
             }
-        }
-    }
-
-    private fun requestSceneNarration(
-        detections: List<DetectedObject>,
-        immediate: List<DetectedObject>,
-        near: List<DetectedObject>,
-        mid: List<DetectedObject>,
-        frameBitmap: Bitmap
-    ) {
-        scope.launch(Dispatchers.IO) {
-            try {
-                val summary = buildDetectionSummary(detections, immediate, near, mid)
-                val narration = callGroqVisionAPI(frameBitmap, summary)
-
-                if (narration != null) {
-                    Log.i(TAG, "🎬 NARRATION SUCCESS: $narration")
-                    withContext(Dispatchers.Main) {
-                        speak(narration, "narration_${System.currentTimeMillis()}", queueMode = TextToSpeech.QUEUE_ADD)
-                    }
-                } else {
-                    Log.w(TAG, "⚠️ Narration returned null, trying text-only fallback")
-                    // Fallback to rich text-only narration
-                    val textNarration = callGroqTextAPIForNarration(summary)
-                    if (textNarration != null) {
-                        Log.i(TAG, "🎬 TEXT NARRATION SUCCESS: $textNarration")
-                        withContext(Dispatchers.Main) {
-                            speak(textNarration, "narration_${System.currentTimeMillis()}", queueMode = TextToSpeech.QUEUE_ADD)
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "❌ Narration request failed: ${e.message}")
-            }
-        }
-    }
-
-    private fun buildGuidancePrompt(primary: PrioritizedObject): String {
-        val obj = primary.obj
-        val distLabel = getDistanceLabel(obj.distance)
-
-        return """
-            You are helping a blind person walk safely. 
-            Detected: ${obj.label} at ${obj.horizontalPosition} position, $distLabel (${String.format(Locale.US, "%.1f", obj.distance)}m).
-            Give ONE very short phrase (max 5 words) for safe navigation. 
-            Examples: "bicycle left close", "person ahead", "car approaching right"
-        """.trimIndent()
-    }
-
-    private fun buildDetectionSummary(
-        all: List<DetectedObject>,
-        immediate: List<DetectedObject>,
-        near: List<DetectedObject>,
-        mid: List<DetectedObject>
-    ): String {
-        val countsByLabel = all.groupBy { it.label }.mapValues { it.value.size }
-        val countsText = countsByLabel.entries.joinToString(", ") { (label, count) ->
-            "$count $label${if (count > 1) "s" else ""}"
-        }
-
-        val positions = all.groupBy { it.horizontalPosition }.mapValues { it.value.size }
-        val positionText = positions.entries.joinToString(", ") { (pos, count) ->
-            "$count on $pos"
-        }
-
-        return """
-            Scene: ${all.size} objects detected.
-            Zones: ${immediate.size} immediate, ${near.size} near, ${mid.size} mid-range.
-            Objects: $countsText.
-            Distribution: $positionText.
-        """.trimIndent()
-    }
-
-    private suspend fun callGroqTextAPI(
-        prompt: String,
-        maxTokens: Int = 60
-    ): String? = withContext(Dispatchers.IO) {
-        val messagesArray = JSONArray()
-        val messageObj = JSONObject()
-        messageObj.put("role", "user")
-        messageObj.put("content", prompt)
-        messagesArray.put(messageObj)
-
-        val json = JSONObject()
-        json.put("model", "llama-3.1-8b-instant")
-        json.put("messages", messagesArray)
-        json.put("max_completion_tokens", maxTokens)
-        json.put("temperature", 0.2)
-
-        val body = json.toString().toRequestBody("application/json".toMediaType())
-        val request = Request.Builder()
-            .url("https://api.groq.com/openai/v1/chat/completions")
-            .addHeader("Authorization", "Bearer $groqApiKey")
-            .post(body)
-            .build()
-
-        httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                Log.e(TAG, "Groq API error: ${response.code}")
-                return@withContext null
-            }
-
-            val responseBody = response.body?.string() ?: return@withContext null
-            val responseJson = JSONObject(responseBody)
-            responseJson.getJSONArray("choices")
-                .getJSONObject(0)
-                .getJSONObject("message")
-                .getString("content")
-        }
-    }
-
-    private suspend fun callGroqTextAPIForNarration(sceneSummary: String): String? {
-        val prompt = """
-            You are an accessibility assistant helping a blind person navigate.
-            Based on the detection data below, describe the scene in 1-2 calm sentences.
-            Focus on the environment type, nearby obstacles, and overall safety.
-            Be reassuring and concise.
-            
-            $sceneSummary
-        """.trimIndent()
-
-        return callGroqTextAPI(prompt, maxTokens = 80)
-    }
-
-    private suspend fun callGroqVisionAPI(
-        bitmap: Bitmap,
-        detectionSummary: String
-    ): String? = withContext(Dispatchers.IO) {
-        val base64Image = bitmapToBase64(bitmap)
-
-        val prompt = """
-            You are an accessibility assistant helping a blind person walk.
-            Describe what you see in this scene in 1-2 calm, clear sentences.
-            Focus on: surroundings type (street, corridor, room, etc), nearby obstacles, 
-            people or vehicles, and overall layout. Be concise and reassuring.
-            
-            Detection data: $detectionSummary
-        """.trimIndent()
-
-        // Build content array with text and image
-        val contentArray = JSONArray()
-
-        val textContent = JSONObject()
-        textContent.put("type", "text")
-        textContent.put("text", prompt)
-        contentArray.put(textContent)
-
-        val imageUrlObj = JSONObject()
-        imageUrlObj.put("url", "data:image/jpeg;base64,$base64Image")
-
-        val imageContent = JSONObject()
-        imageContent.put("type", "image_url")
-        imageContent.put("image_url", imageUrlObj)
-        contentArray.put(imageContent)
-
-        // Build message
-        val messageObj = JSONObject()
-        messageObj.put("role", "user")
-        messageObj.put("content", contentArray)
-
-        val messagesArray = JSONArray()
-        messagesArray.put(messageObj)
-
-        // Build final request with CORRECT vision model
-        val json = JSONObject()
-        json.put("model", "llama-3.2-11b-vision-preview")  // ✅ Groq's vision model
-        json.put("messages", messagesArray)
-        json.put("max_tokens", 100)
-        json.put("temperature", 0.3)
-
-        val body = json.toString().toRequestBody("application/json".toMediaType())
-
-        Log.d(TAG, "📸 Vision API request (${base64Image.length} bytes image)")
-
-        val request = Request.Builder()
-            .url("https://api.groq.com/openai/v1/chat/completions")
-            .addHeader("Authorization", "Bearer $groqApiKey")
-            .addHeader("Content-Type", "application/json")
-            .post(body)
-            .build()
-
-        try {
-            httpClient.newCall(request).execute().use { response ->
-                val responseBody = response.body?.string()
-
-                if (!response.isSuccessful) {
-                    Log.e(TAG, "📸 Groq Vision API error: ${response.code}")
-                    Log.e(TAG, "📸 Response: ${responseBody?.take(500)}")
-                    return@withContext null
-                }
-
-                if (responseBody.isNullOrBlank()) {
-                    Log.e(TAG, "📸 Empty response body")
-                    return@withContext null
-                }
-
-                val responseJson = JSONObject(responseBody)
-                val narration = responseJson.getJSONArray("choices")
-                    .getJSONObject(0)
-                    .getJSONObject("message")
-                    .getString("content")
-
-                Log.d(TAG, "📸 Vision API success: $narration")
-                return@withContext narration
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "📸 Vision API exception: ${e.message}", e)
-            return@withContext null
-        }
-    }
-
-    private fun bitmapToBase64(bitmap: Bitmap): String {
-        // Resize to reduce payload size (max 800px)
-        val maxDim = 800
-        val scaled = if (bitmap.width > maxDim || bitmap.height > maxDim) {
-            val scale = maxDim.toFloat() / maxOf(bitmap.width, bitmap.height)
-            Bitmap.createScaledBitmap(
-                bitmap,
-                (bitmap.width * scale).toInt(),
-                (bitmap.height * scale).toInt(),
-                true
-            )
         } else {
-            bitmap
+            Log.w(TAG, "⚠️ WARNING: Language is '$language', NOT 'ta'!")
+            Log.w(TAG, "   Translation is DISABLED")
+            Log.w(TAG, "   To enable Tamil, set language = \"ta\" in initialization")
         }
-
-        val baos = ByteArrayOutputStream()
-        scaled.compress(Bitmap.CompressFormat.JPEG, 75, baos)
-        val bytes = baos.toByteArray()
-
-        Log.d(TAG, "📸 Image compressed: ${bitmap.width}x${bitmap.height} -> ${scaled.width}x${scaled.height}, ${bytes.size} bytes")
-
-        return Base64.encodeToString(bytes, Base64.NO_WRAP)
-    }
-
-    private fun speak(
-        text: String,
-        utteranceId: String,
-        queueMode: Int = TextToSpeech.QUEUE_FLUSH
-    ) {
-        if (!isTtsReady) {
-            Log.w(TAG, "⚠️ TTS not ready")
-            return
-        }
-
-        val duration = estimateSpeechDuration(text)
-        Log.i(TAG, "🔊 OUTPUT: \"$text\" [Duration: ~${duration}ms]")
-
-        val params = Bundle()
-        params.putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, utteranceId)
-
-        tts?.speak(text, queueMode, params, utteranceId)
-    }
-
-    private fun estimateSpeechDuration(text: String): Int {
-        // Rough estimate: ~100ms per word
-        val wordCount = text.split("\\s+".toRegex()).size
-        return wordCount * 100
+        Log.d(TAG, "═══════════════════════════════════════════════════")
+        Log.d(TAG, "")
     }
 
     fun cleanup() {
         scope.cancel()
         tts?.stop()
         tts?.shutdown()
+        translator?.close()
         httpClient.dispatcher.executorService.shutdown()
-        Log.d(TAG, "🧹 LLMGuidance cleaned up")
+        Log.d(TAG, "🧹 Cleaned up")
     }
 }

@@ -1,23 +1,47 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- ============================================ -->
-    <!-- Camera Permissions - For object detection -->
-    <!-- ============================================ -->
+    <!-- ════════════════════════════════════════════════════════════════ -->
+    <!-- 🧠 BRAIN 1: OBJECT DETECTION PERMISSIONS -->
+    <!-- ════════════════════════════════════════════════════════════════ -->
+
+    <!-- Camera Permissions -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
-    <!-- ============================================ -->
     <!-- Vibration Permission - For haptic feedback -->
-    <!-- ============================================ -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
-    <!-- ============================================ -->
-    <!-- Internet Permission - For LLM API calls -->
-    <!-- ✅ CRITICAL: Required for Groq API access -->
-    <!-- ============================================ -->
+    <!-- ════════════════════════════════════════════════════════════════ -->
+    <!-- 🧠 BRAIN 2: VOICE + LLM PERMISSIONS -->
+    <!-- ════════════════════════════════════════════════════════════════ -->
+
+    <!-- Microphone Permission - For voice input -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <!-- Internet Permission - For Groq LLM API calls -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- ════════════════════════════════════════════════════════════════ -->
+    <!-- 🧠 BRAIN 3: GPS NAVIGATION PERMISSIONS -->
+    <!-- ════════════════════════════════════════════════════════════════ -->
+
+    <!-- ✅ CRITICAL: Location permissions for GPS-based navigation -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+
+    <!-- ════════════════════════════════════════════════════════════════ -->
+    <!-- SPEECH RECOGNITION QUERY (Android 11+) -->
+    <!-- ════════════════════════════════════════════════════════════════ -->
+
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="true"
@@ -28,9 +52,11 @@
         android:usesCleartextTraffic="false"
         android:hardwareAccelerated="true">
 
-        <!-- ============================================ -->
-        <!-- Main Activity - Camera & Detection -->
-        <!-- ============================================ -->
+        <!-- ════════════════════════════════════════════════════════════════ -->
+        <!-- MAIN ACTIVITY - Triple Brain System -->
+        <!-- Brain 1: YOLO Detection | Brain 2: Voice + LLM | Brain 3: GPS -->
+        <!-- ════════════════════════════════════════════════════════════════ -->
+
         <activity
             android:name="com.example.iris_chennai.MainActivity"
             android:exported="true"

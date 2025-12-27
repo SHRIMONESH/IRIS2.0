@@ -134,8 +134,6 @@ class ObjectDetectorHelper(
                 tts?.setSpeechRate(1.0f)
                 tts?.setPitch(1.0f)
 
-                // Note: LLMGuidance has its own TTS with utterance listeners
-                // This TTS is just for backwards compatibility
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
                         Log.d(TAG, "🎤 Legacy TTS started: $utteranceId")
@@ -211,7 +209,6 @@ class ObjectDetectorHelper(
         val bitmap = imageProxyToBitmap(imageProxy)
         val rotatedBitmap = rotateBitmap(bitmap, imageProxy.imageInfo.rotationDegrees)
 
-        // Store latest bitmap for LLM narration
         latestFrameBitmap = rotatedBitmap
 
         val imageHeight = rotatedBitmap.height
@@ -234,7 +231,6 @@ class ObjectDetectorHelper(
 
             updateTracking(enhancedResults)
 
-            // ✅ Convert to DetectedObject format for LLM
             val detectedObjects = enhancedResults.map { result ->
                 DetectedObject(
                     label = result.detection.label,
@@ -250,7 +246,6 @@ class ObjectDetectorHelper(
                 )
             }
 
-            // ✅ Use LLM for intelligent guidance (handles its own TTS)
             llmGuidance?.analyzeScene(detectedObjects, latestFrameBitmap)
 
             val inferenceTime = SystemClock.uptimeMillis() - startTime
@@ -267,6 +262,54 @@ class ObjectDetectorHelper(
 
         imageProxy.close()
     }
+
+    // ═══════════════════════════════════════════════════════════════
+    // ✅ CRITICAL FIX: ImageProxy to Bitmap Conversion
+    // ═══════════════════════════════════════════════════════════════
+
+    private fun imageProxyToBitmap(imageProxy: ImageProxy): Bitmap {
+        // ✅ CameraX built-in conversion - handles all formats automatically
+        return try {
+            imageProxy.toBitmap()
+        } catch (e: Exception) {
+            // ✅ Fallback to manual YUV conversion if built-in fails
+            Log.w(TAG, "Built-in toBitmap() failed, using manual conversion", e)
+            convertYuvToBitmap(imageProxy)
+        }
+    }
+
+    // ✅ Manual YUV to Bitmap conversion (fallback method)
+    private fun convertYuvToBitmap(imageProxy: ImageProxy): Bitmap {
+        val planes = imageProxy.planes
+
+        // Safety check: Ensure we have YUV format (3 planes)
+        if (planes.size < 3) {
+            throw IllegalArgumentException("Expected YUV format with 3 planes, got ${planes.size} planes")
+        }
+
+        val yBuffer = planes[0].buffer
+        val uBuffer = planes[1].buffer
+        val vBuffer = planes[2].buffer
+
+        val ySize = yBuffer.remaining()
+        val uSize = uBuffer.remaining()
+        val vSize = vBuffer.remaining()
+
+        val nv21 = ByteArray(ySize + uSize + vSize)
+
+        yBuffer.get(nv21, 0, ySize)
+        vBuffer.get(nv21, ySize, vSize)
+        uBuffer.get(nv21, ySize + vSize, uSize)
+
+        val yuvImage = YuvImage(nv21, ImageFormat.NV21, imageProxy.width, imageProxy.height, null)
+        val out = ByteArrayOutputStream()
+        yuvImage.compressToJpeg(Rect(0, 0, imageProxy.width, imageProxy.height), 100, out)
+        val imageBytes = out.toByteArray()
+
+        return BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
+    }
+
+    // Rest of your helper methods remain unchanged...
 
     private fun calculateSpatialInfo(box: RectF, frameWidth: Int, frameHeight: Int): SpatialInfo {
         val centerX = (box.left + box.right) / 2
@@ -309,26 +352,22 @@ class ObjectDetectorHelper(
     private fun calculatePriority(label: String, spatialInfo: SpatialInfo): Priority {
         val labelLower = label.lowercase(Locale.US)
 
-        // CRITICAL: Moving vehicles in immediate zone
         if (criticalHazards.contains(labelLower) &&
             spatialInfo.proximityLevel in setOf("immediate", "very close")) {
             return Priority.CRITICAL
         }
 
-        // HIGH: Center obstacles that are close
         if ((navigationObstacles.contains(labelLower) || criticalHazards.contains(labelLower)) &&
             spatialInfo.horizontalPosition.contains("center") &&
             spatialInfo.proximityLevel in setOf("very close", "close")) {
             return Priority.HIGH
         }
 
-        // MEDIUM: Path markers and nearby obstacles
         if (pathMarkers.contains(labelLower) ||
             (navigationObstacles.contains(labelLower) && spatialInfo.proximityLevel == "nearby")) {
             return Priority.MEDIUM
         }
 
-        // LOW: Everything else
         return Priority.LOW
     }
 
@@ -355,43 +394,8 @@ class ObjectDetectorHelper(
             }
         }
 
-        // Remove objects that haven't been seen recently
         trackedObjects.entries.removeIf { (_, obj) ->
             currentTime - obj.lastSeen > trackingTimeout
-        }
-    }
-
-    private fun vibratePattern(pattern: VibrationPattern) {
-        if (!enableHaptics) return
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val effect = when (pattern) {
-                VibrationPattern.URGENT -> {
-                    VibrationEffect.createWaveform(
-                        longArrayOf(0, 200, 100, 200, 100, 200),
-                        intArrayOf(0, 255, 0, 255, 0, 255),
-                        -1
-                    )
-                }
-                VibrationPattern.MODERATE -> {
-                    VibrationEffect.createOneShot(400, VibrationEffect.DEFAULT_AMPLITUDE)
-                }
-                VibrationPattern.GENTLE -> {
-                    VibrationEffect.createWaveform(
-                        longArrayOf(0, 100, 100, 100),
-                        intArrayOf(0, 100, 0, 100),
-                        -1
-                    )
-                }
-            }
-            vibrator?.vibrate(effect)
-        } else {
-            @Suppress("DEPRECATION")
-            when (pattern) {
-                VibrationPattern.URGENT -> vibrator?.vibrate(longArrayOf(0, 200, 100, 200, 100, 200), -1)
-                VibrationPattern.MODERATE -> vibrator?.vibrate(400)
-                VibrationPattern.GENTLE -> vibrator?.vibrate(longArrayOf(0, 100, 100, 100), -1)
-            }
         }
     }
 
@@ -419,27 +423,6 @@ class ObjectDetectorHelper(
     fun setDistanceUnit(unit: DistanceUnit) {
         distanceUnit = unit
         speak("Distance unit set to ${unit.name.lowercase(Locale.US)}")
-    }
-
-    private fun imageProxyToBitmap(imageProxy: ImageProxy): Bitmap {
-        val yBuffer = imageProxy.planes[0].buffer
-        val uBuffer = imageProxy.planes[1].buffer
-        val vBuffer = imageProxy.planes[2].buffer
-
-        val ySize = yBuffer.remaining()
-        val uSize = uBuffer.remaining()
-        val vSize = vBuffer.remaining()
-
-        val nv21 = ByteArray(ySize + uSize + vSize)
-        yBuffer.get(nv21, 0, ySize)
-        vBuffer.get(nv21, ySize, vSize)
-        uBuffer.get(nv21, ySize + vSize, uSize)
-
-        val yuvImage = YuvImage(nv21, ImageFormat.NV21, imageProxy.width, imageProxy.height, null)
-        val out = ByteArrayOutputStream()
-        yuvImage.compressToJpeg(Rect(0, 0, imageProxy.width, imageProxy.height), 100, out)
-        val imageBytes = out.toByteArray()
-        return BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
     }
 
     private fun rotateBitmap(bitmap: Bitmap, rotationDegrees: Int): Bitmap {
@@ -582,57 +565,14 @@ class ObjectDetectorHelper(
     }
 }
 
-// ═══════════════════════════════════════════════
 // DATA CLASSES
-// ═══════════════════════════════════════════════
+data class Detection(val boundingBox: RectF, val label: String, val confidence: Float)
+data class DetectionResult(val detection: Detection, val distance: Float)
+data class EnhancedDetectionResult(val detection: Detection, val distance: Float, val spatialInfo: SpatialInfo, val priority: Priority)
+data class SpatialInfo(val horizontalPosition: String, val verticalPosition: String, val proximityLevel: String, val distanceMeters: Float, val angleFromCenter: Float)
+data class TrackedObject(val label: String, val position: String, var distance: Float, var lastSeen: Long, val firstSeen: Long, var consecutiveFrames: Int)
 
-data class Detection(
-    val boundingBox: RectF,
-    val label: String,
-    val confidence: Float
-)
-
-data class DetectionResult(
-    val detection: Detection,
-    val distance: Float
-)
-
-data class EnhancedDetectionResult(
-    val detection: Detection,
-    val distance: Float,
-    val spatialInfo: SpatialInfo,
-    val priority: Priority
-)
-
-data class SpatialInfo(
-    val horizontalPosition: String,
-    val verticalPosition: String,
-    val proximityLevel: String,
-    val distanceMeters: Float,
-    val angleFromCenter: Float
-)
-
-data class TrackedObject(
-    val label: String,
-    val position: String,
-    var distance: Float,
-    var lastSeen: Long,
-    val firstSeen: Long,
-    var consecutiveFrames: Int
-)
-
-// ═══════════════════════════════════════════════
 // ENUMS
-// ═══════════════════════════════════════════════
-
-enum class Priority {
-    CRITICAL, HIGH, MEDIUM, LOW
-}
-
-enum class VibrationPattern {
-    URGENT, MODERATE, GENTLE
-}
-
-enum class DistanceUnit {
-    METERS, FEET, STEPS
-}
+enum class Priority { CRITICAL, HIGH, MEDIUM, LOW }
+enum class VibrationPattern { URGENT, MODERATE, GENTLE }
+enum class DistanceUnit { METERS, FEET, STEPS }
