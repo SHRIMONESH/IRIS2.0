@@ -20,7 +20,7 @@
     <!-- Accessibility Labels -->
     <string name="detection_count">%1$d objects detected</string>
     <string name="object_detected">%1$s detected at %2$s</string>
-    <string name="distance_format">%.1f meters away</string>
+    <string name="distance_format">%1$d steps away</string>
 
     <!-- Settings -->
     <string name="verbosity_minimal">Minimal</string>

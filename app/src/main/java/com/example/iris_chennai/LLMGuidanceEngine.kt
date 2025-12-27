@@ -457,7 +457,15 @@ class LLMGuidance(
     /**
      * Build English prompt for LLM
      */
+    /**
+     * Build English prompt for LLM
+     * Distance is converted to steps for user-friendly understanding
+     */
     private fun buildEnglishGuidancePrompt(obj: DetectedObject, urgency: String): String {
+        // Convert meters to steps (1 step ≈ 0.75 meters)
+        val steps = (obj.distance / 0.75f).toInt().coerceAtLeast(1)
+        val stepsStr = if (steps == 1) "1 step" else "$steps steps"
+        
         return when (urgency) {
             "CRITICAL" -> """
 You are a navigation assistant for blind people. This is urgent.
@@ -470,14 +478,15 @@ Situation:
                 "right" -> "on your right"
                 else -> obj.horizontalPosition
             }}
-- Distance: very close (${String.format("%.1f", obj.distance)} meters)
+- Distance: very close (about $stepsStr away)
 
 Give ONE clear, calm warning in simple English (10-15 words).
+Use "steps" not "meters" when mentioning distance.
 
 Examples:
 - "Attention, a car is directly ahead, stop now"
 - "Motorcycle on your left, move right carefully"
-- "Person standing in front of you, walk slowly"
+- "Person standing 2 steps ahead, walk slowly"
 
 English only:
 """.trimIndent()
@@ -493,14 +502,15 @@ Situation:
                 "right" -> "on your right"
                 else -> obj.horizontalPosition
             }}
-- Distance: approaching (${String.format("%.1f", obj.distance)} meters)
+- Distance: approaching (about $stepsStr away)
 
 Give ONE calm, clear guidance in simple English (8-12 words).
+Use "steps" not "meters" when mentioning distance.
 
 Examples:
-- "Bus approaching ahead, be careful"
+- "Bus approaching ahead in 3 steps, be careful"
 - "Table on your left, move right"
-- "Person walking on your right"
+- "Person walking on your right, 4 steps away"
 
 English only:
 """.trimIndent()

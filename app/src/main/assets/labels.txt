@@ -4,7 +4,6 @@ car
 motorcycle
 airplane
 bus
-train
 truck
 boat
 traffic light

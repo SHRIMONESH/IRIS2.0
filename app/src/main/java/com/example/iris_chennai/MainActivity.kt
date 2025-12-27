@@ -381,18 +381,18 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 } else {
-                    // No location available
-                    brain2StatusText.text = "⚠️ GPS unavailable | 🎤 Ready"
+                    // Location still acquiring (not necessarily unavailable)
+                    brain2StatusText.text = "📍 GPS acquiring... | 🎤 Ready"
                     brain2StatusText.setBackgroundColor(Color.parseColor("#CCFF6F00"))
-                    brain2TranscriptText.text = "GPS not available. Using vision only."
+                    brain2TranscriptText.text = "Location updating. Vision guidance active."
 
-                    Log.w(TAG, "⚠️ Could not get location")
+                    Log.w(TAG, "⚠️ Location still acquiring, continuing with vision")
 
                     // Start voice without location context
                     lifecycleScope.launch {
                         withContext(Dispatchers.Main) {
                             voiceManager.speak(
-                                "Voice mode activated. I can see the scene. How can I help you?",
+                                "Voice mode activated. I can see the scene. Location is being acquired.",
                                 autoListenAfter = true
                             )
                         }

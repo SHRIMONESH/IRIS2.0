@@ -77,7 +77,7 @@ class ObjectDetectorHelper(
     private var latestFrameBitmap: Bitmap? = null
 
     // ═══════════════════════════════════════════════════════════════
-    // ✅ CLASS-AWARE DISTANCE SCALING (Real-world object heights in meters)
+    // ✅ CLASS-AWARE DISTANCE SCALING (FReal-world object heights in meters)
     // ═══════════════════════════════════════════════════════════════
     private val objectHeightMap = mapOf(
         // Vehicles (tall objects)
@@ -112,12 +112,15 @@ class ObjectDetectorHelper(
     // ═══════════════════════════════════════════════════════════════
     // ✅ LOCAL-FIRST FEEDBACK TRACKING
     // ═══════════════════════════════════════════════════════════════
-    @Volatile private var lastLocalAlertTime = 0L
-    @Volatile private var lastLocalAlertObject: String? = null
-    @Volatile private var isLocalSpeaking = false
+    @Volatile
+    private var lastLocalAlertTime = 0L
+    @Volatile
+    private var lastLocalAlertObject: String? = null
+    @Volatile
+    private var isLocalSpeaking = false
     private val MIN_LOCAL_ALERT_INTERVAL_MS = 2500L
-    private val CRITICAL_DISTANCE_THRESHOLD = 1.0f
-    private val WARNING_DISTANCE_THRESHOLD = 2.5f
+    private val CRITICAL_DISTANCE_THRESHOLD = 2.5f
+    private val WARNING_DISTANCE_THRESHOLD = 3.5f
 
     // Reusable bitmap buffer to reduce GC
     private var reusableBitmapBuffer: Bitmap? = null
@@ -179,7 +182,10 @@ class ObjectDetectorHelper(
                 outputSize = outputShape[2]
             }
 
-            Log.d(TAG, "✅ Detection system initialized: ${labels.size} classes, ${inputSize}x${inputSize} input")
+            Log.d(
+                TAG,
+                "✅ Detection system initialized: ${labels.size} classes, ${inputSize}x${inputSize} input"
+            )
 
         } catch (e: Exception) {
             objectDetectorListener.onError("System initialization failed: ${e.message}")
@@ -219,7 +225,8 @@ class ObjectDetectorHelper(
         }
 
         vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val vibratorManager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as android.os.VibratorManager
+            val vibratorManager =
+                context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as android.os.VibratorManager
             vibratorManager.defaultVibrator
         } else {
             @Suppress("DEPRECATION")
@@ -286,9 +293,11 @@ class ObjectDetectorHelper(
 
             val enhancedResults = detections.map { detection ->
                 // ✅ Step 1: Calculate class-aware distance FIRST
-                val distance = calculateDistanceClassAware(detection.boundingBox, detection.label, imageHeight)
+                val distance =
+                    calculateDistanceClassAware(detection.boundingBox, detection.label, imageHeight)
                 // ✅ Step 2: Pass distance to spatialInfo for unified proximity calculation
-                val spatialInfo = calculateSpatialInfo(detection.boundingBox, imageWidth, imageHeight, distance)
+                val spatialInfo =
+                    calculateSpatialInfo(detection.boundingBox, imageWidth, imageHeight, distance)
                 val priority = calculatePriority(detection.label, spatialInfo)
                 EnhancedDetectionResult(detection, distance, spatialInfo, priority)
             }
@@ -377,7 +386,8 @@ class ObjectDetectorHelper(
         // Reuse bitmap buffer to reduce GC
         val outputBitmap = if (reusableBitmapBuffer != null &&
             reusableBitmapBuffer!!.width == width &&
-            reusableBitmapBuffer!!.height == height) {
+            reusableBitmapBuffer!!.height == height
+        ) {
             reusableBitmapBuffer!!
         } else {
             Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
@@ -447,7 +457,8 @@ class ObjectDetectorHelper(
         val targetObject = criticalObject ?: warningObject
 
         if (targetObject != null) {
-            val objectKey = "${targetObject.detection.label}_${targetObject.spatialInfo.horizontalPosition}"
+            val objectKey =
+                "${targetObject.detection.label}_${targetObject.spatialInfo.horizontalPosition}"
 
             // Debounce: Don't repeat the same alert too quickly
             if (timeSinceLastAlert < MIN_LOCAL_ALERT_INTERVAL_MS && lastLocalAlertObject == objectKey) {
@@ -468,19 +479,33 @@ class ObjectDetectorHelper(
         }
     }
 
+    // ═══════════════════════════════════════════════════════════════
+    // ✅ DISTANCE CONVERSION: Meters to Steps
+    // Average adult walking stride ≈ 0.75 meters
+    // This helps visually impaired users understand distance intuitively
+    // ═══════════════════════════════════════════════════════════════
+    private val METERS_PER_STEP = 0.75f
+
+    private fun metersToSteps(meters: Float): Int {
+        return (meters / METERS_PER_STEP).toInt().coerceAtLeast(1)
+    }
+
+    private fun formatDistanceAsSteps(meters: Float): String {
+        val steps = metersToSteps(meters)
+        return if (steps == 1) "1 step" else "$steps steps"
+    }
+
     /**
      * ✅ IMMEDIATE LOCAL TTS WITH SPATIAL AUDIO
      * Uses stereo panning to indicate object direction.
-     * Left object = Audio from left speaker (pan = -1.0)
-     * Right object = Audio from right speaker (pan = 1.0)
-     * Center object = Both speakers equally (pan = 0.0)
+     * Distance is spoken in STEPS (not meters) for better user understanding.
      */
     private fun speakLocalWarning(result: EnhancedDetectionResult, isCritical: Boolean) {
         if (!isTtsReady) return
 
         val label = result.detection.label
         val position = result.spatialInfo.horizontalPosition
-        val distanceStr = String.format("%.1f", result.distance)
+        val stepsStr = formatDistanceAsSteps(result.distance)
 
         val message = if (isCritical) {
             // Critical: Short, urgent message
@@ -491,12 +516,12 @@ class ObjectDetectorHelper(
                 else -> "Stop! $label nearby"
             }
         } else {
-            // Warning: Slightly more informative
+            // Warning: Uses steps for intuitive understanding
             when (position) {
-                "center" -> "Caution, $label ahead, $distanceStr meters"
-                "left", "far left" -> "$label on your left"
-                "right", "far right" -> "$label on your right"
-                else -> "$label nearby"
+                "center" -> "Caution, $label ahead in $stepsStr"
+                "left", "far left" -> "$label on your left, $stepsStr away"
+                "right", "far right" -> "$label on your right, $stepsStr away"
+                else -> "$label nearby, $stepsStr away"
             }
         }
 
@@ -508,10 +533,12 @@ class ObjectDetectorHelper(
             override fun onStart(id: String?) {
                 Log.d(TAG, "🎤 Local warning started: $message")
             }
+
             override fun onDone(id: String?) {
                 isLocalSpeaking = false
                 Log.d(TAG, "✅ Local warning completed")
             }
+
             override fun onError(id: String?) {
                 isLocalSpeaking = false
                 Log.e(TAG, "❌ Local warning error")
@@ -522,7 +549,7 @@ class ObjectDetectorHelper(
         // ✅ SPATIAL AUDIO: Apply stereo panning based on object position
         // ═══════════════════════════════════════════════════════════════
         val params = Bundle()
-        
+
         if (enableSpatialAudio) {
             // Calculate pan value: -1.0 (full left) to 1.0 (full right)
             val pan = calculateSpatialPan(position)
@@ -538,14 +565,14 @@ class ObjectDetectorHelper(
     /**
      * ✅ SPATIAL AUDIO PAN CALCULATION
      * Converts object position to stereo pan value.
-     * 
+     *
      * Pan values:
      * -1.0 = Full left speaker
      *  0.0 = Both speakers (center)
      *  1.0 = Full right speaker
-     * 
+     *
      * For visually impaired navigation:
-     * - "far left" = strong left pan (-0.9) 
+     * - "far left" = strong left pan (-0.9)
      * - "left" = moderate left pan (-0.6)
      * - "center" = balanced (0.0)
      * - "right" = moderate right pan (0.6)
@@ -569,18 +596,23 @@ class ObjectDetectorHelper(
     private fun triggerLocalHaptic(position: String) {
         // ✅ CRITICAL FIX: Check haptics setting from SharedPreferences (live read)
         val hapticsEnabled = preferences?.getBoolean("enable_haptics", true) ?: true
-        
+
         if (!hapticsEnabled) {
             Log.d(TAG, "🚫 Haptics disabled - skipping local vibration")
             return
         }
-        
+
         vibrator?.let { v ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val pattern = when (position) {
                     "center" -> longArrayOf(0, 100, 50, 100, 50, 100) // Triple pulse
                     "left", "far left" -> longArrayOf(0, 150, 100, 150) // Double pulse (left feel)
-                    "right", "far right" -> longArrayOf(0, 150, 100, 150) // Double pulse (right feel)
+                    "right", "far right" -> longArrayOf(
+                        0,
+                        150,
+                        100,
+                        150
+                    ) // Double pulse (right feel)
                     else -> longArrayOf(0, 200) // Single pulse
                 }
                 v.vibrate(VibrationEffect.createWaveform(pattern, -1))
@@ -597,7 +629,12 @@ class ObjectDetectorHelper(
     // ✅ UNIFIED SPATIAL INFO CALCULATION
     // Now accepts the class-aware distance to ensure consistency
     // ═══════════════════════════════════════════════════════════════
-    private fun calculateSpatialInfo(box: RectF, frameWidth: Int, frameHeight: Int, classAwareDistance: Float): SpatialInfo {
+    private fun calculateSpatialInfo(
+        box: RectF,
+        frameWidth: Int,
+        frameHeight: Int,
+        classAwareDistance: Float
+    ): SpatialInfo {
         val centerX = (box.left + box.right) / 2
         val centerY = (box.top + box.bottom) / 2
 
@@ -638,25 +675,34 @@ class ObjectDetectorHelper(
         val dx = centerX - frameCenterX
         val angle = Math.toDegrees(Math.atan2(0.0, dx.toDouble())).toFloat()
 
-        return SpatialInfo(horizontalPosition, verticalPosition, proximityLevel, classAwareDistance, angle)
+        return SpatialInfo(
+            horizontalPosition,
+            verticalPosition,
+            proximityLevel,
+            classAwareDistance,
+            angle
+        )
     }
 
     private fun calculatePriority(label: String, spatialInfo: SpatialInfo): Priority {
         val labelLower = label.lowercase(Locale.US)
 
         if (criticalHazards.contains(labelLower) &&
-            spatialInfo.proximityLevel in setOf("immediate", "very close")) {
+            spatialInfo.proximityLevel in setOf("immediate", "very close")
+        ) {
             return Priority.CRITICAL
         }
 
         if ((navigationObstacles.contains(labelLower) || criticalHazards.contains(labelLower)) &&
             spatialInfo.horizontalPosition.contains("center") &&
-            spatialInfo.proximityLevel in setOf("very close", "close")) {
+            spatialInfo.proximityLevel in setOf("very close", "close")
+        ) {
             return Priority.HIGH
         }
 
         if (pathMarkers.contains(labelLower) ||
-            (navigationObstacles.contains(labelLower) && spatialInfo.proximityLevel == "nearby")) {
+            (navigationObstacles.contains(labelLower) && spatialInfo.proximityLevel == "nearby")
+        ) {
             return Priority.MEDIUM
         }
 
@@ -709,19 +755,19 @@ class ObjectDetectorHelper(
     fun toggleHaptics() {
         enableHaptics = !enableHaptics
         preferences?.edit()?.putBoolean("enable_haptics", enableHaptics)?.apply()
-        
+
         // ✅ Log the state change clearly
         Log.d(TAG, "⚙️ Haptics toggled: enabled=$enableHaptics")
-        
+
         speak(if (enableHaptics) "Haptic feedback enabled" else "Haptic feedback disabled")
     }
 
     fun toggleSpatialAudio() {
         enableSpatialAudio = !enableSpatialAudio
         preferences?.edit()?.putBoolean("enable_spatial_audio", enableSpatialAudio)?.apply()
-        
+
         Log.d(TAG, "⚙️ Spatial audio toggled: enabled=$enableSpatialAudio")
-        
+
         speak(if (enableSpatialAudio) "Spatial audio enabled" else "Spatial audio disabled")
     }
 
@@ -762,7 +808,11 @@ class ObjectDetectorHelper(
         return byteBuffer
     }
 
-    private fun postProcess(output: Array<FloatArray>, imageWidth: Int, imageHeight: Int): List<Detection> {
+    private fun postProcess(
+        output: Array<FloatArray>,
+        imageWidth: Int,
+        imageHeight: Int
+    ): List<Detection> {
         val detections = mutableListOf<Detection>()
 
         for (i in 0 until outputSize) {
@@ -839,16 +889,21 @@ class ObjectDetectorHelper(
     /**
      * ✅ CLASS-AWARE DISTANCE CALCULATION
      * Uses real-world object heights for more accurate distance estimation.
-     * 
+     *
      * Formula: distance = (realHeight * focalLength) / pixelHeight
      * Simplified: distance = (realHeight * frameHeight * scaleFactor) / boundingBoxHeight
      */
-    private fun calculateDistanceClassAware(boundingBox: RectF, label: String, frameHeight: Int): Float {
+    private fun calculateDistanceClassAware(
+        boundingBox: RectF,
+        label: String,
+        frameHeight: Int
+    ): Float {
         val boxHeight = boundingBox.height()
         if (boxHeight <= 0) return Float.MAX_VALUE
 
         // Get real-world height for this object class
-        val realWorldHeight = objectHeightMap[label.lowercase(Locale.US)] ?: objectHeightMap["default"]!!
+        val realWorldHeight =
+            objectHeightMap[label.lowercase(Locale.US)] ?: objectHeightMap["default"]!!
 
         // Calibration factor (tuned for typical phone camera ~60° FOV)
         // This represents: focalLength / sensorHeight ratio
@@ -881,7 +936,12 @@ class ObjectDetectorHelper(
 
     interface DetectorListener {
         fun onError(error: String)
-        fun onResults(results: List<DetectionResult>, inferenceTime: Long, imageHeight: Int, imageWidth: Int)
+        fun onResults(
+            results: List<DetectionResult>,
+            inferenceTime: Long,
+            imageHeight: Int,
+            imageWidth: Int
+        )
     }
 
     companion object {
@@ -892,9 +952,29 @@ class ObjectDetectorHelper(
 // DATA CLASSES
 data class Detection(val boundingBox: RectF, val label: String, val confidence: Float)
 data class DetectionResult(val detection: Detection, val distance: Float)
-data class EnhancedDetectionResult(val detection: Detection, val distance: Float, val spatialInfo: SpatialInfo, val priority: Priority)
-data class SpatialInfo(val horizontalPosition: String, val verticalPosition: String, val proximityLevel: String, val distanceMeters: Float, val angleFromCenter: Float)
-data class TrackedObject(val label: String, val position: String, var distance: Float, var lastSeen: Long, val firstSeen: Long, var consecutiveFrames: Int)
+data class EnhancedDetectionResult(
+    val detection: Detection,
+    val distance: Float,
+    val spatialInfo: SpatialInfo,
+    val priority: Priority
+)
+
+data class SpatialInfo(
+    val horizontalPosition: String,
+    val verticalPosition: String,
+    val proximityLevel: String,
+    val distanceMeters: Float,
+    val angleFromCenter: Float
+)
+
+data class TrackedObject(
+    val label: String,
+    val position: String,
+    var distance: Float,
+    var lastSeen: Long,
+    val firstSeen: Long,
+    var consecutiveFrames: Int
+)
 
 // ENUMS
 enum class Priority { CRITICAL, HIGH, MEDIUM, LOW }
