@@ -77,7 +77,9 @@ android {
 dependencies {
 
     // ════════════════════════════════════════════════════════════════
-    // ✅ TRIPLE BRAIN SYSTEM DEPENDENCIES
+    // ✅ DUAL BRAIN SYSTEM DEPENDENCIES
+    // BRAIN 1: Detection (YOLO + Spatial Audio + Haptics)
+    // BRAIN 2: Cognition (Gemini + GPS + Voice + Scene Description)
     // ════════════════════════════════════════════════════════════════
 
     // ============================================
@@ -99,7 +101,7 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
 
     // ════════════════════════════════════════════════════════════════
-    // 🧠 BRAIN 1: YOLO OBJECT DETECTION
+    // 🧠 BRAIN 1: DETECTION (YOLO + Spatial Audio + Haptics)
     // ════════════════════════════════════════════════════════════════
 
     // ============================================
@@ -123,18 +125,18 @@ dependencies {
     implementation("org.tensorflow:tensorflow-lite-gpu-delegate-plugin:0.4.4")
 
     // ════════════════════════════════════════════════════════════════
-    // 🧠 BRAIN 2: LLM VOICE GUIDANCE (Groq API)
+    // 🧠 BRAIN 2: COGNITION (Gemini + GPS + Voice + Scene Description)
     // ════════════════════════════════════════════════════════════════
 
     // ============================================
     // Coroutines - For async LLM API calls
-    // ✅ CRITICAL: Required for VoiceManager & GroqBrain
+    // ✅ CRITICAL: Required for VoiceManager & GeminiBrain
     // ============================================
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.0")
 
     // ============================================
-    // Networking - For Groq API communication
+    // Networking - For OpenRouter/Gemini API communication
     // ✅ Required for LLM vision + text responses
     // ============================================
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
@@ -142,16 +144,12 @@ dependencies {
 
     // ============================================
     // JSON Parsing - For API request/response
-    // ✅ CRITICAL: Required for Groq API format
+    // ✅ CRITICAL: Required for OpenRouter/Gemini API format
     // ============================================
     implementation("org.json:json:20240303")
 
-    // ════════════════════════════════════════════════════════════════
-    // 🧠 BRAIN 3: GPS NAVIGATION
-    // ════════════════════════════════════════════════════════════════
-
     // ============================================
-    // ✅ Google Play Services - Location
+    // GPS Location Services (Part of Brain 2: Cognition)
     // FusedLocationProviderClient for GPS
     // Geocoder for address reverse lookup
     // ============================================

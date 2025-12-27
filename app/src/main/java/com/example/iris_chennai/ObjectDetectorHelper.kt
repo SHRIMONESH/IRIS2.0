@@ -142,12 +142,11 @@ class ObjectDetectorHelper(
         setupAccessibility()
         loadUserPreferences()
 
-        // ✅ Initialize LLM Guidance with your API key
+        // ✅ Initialize LLM Guidance (uses OpenRouter API)
         llmGuidance = LLMGuidance(
-            context = context,
-            groqApiKey = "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"
+            context = context
         )
-        Log.d(TAG, "🤖 LLM Guidance initialized")
+        Log.d(TAG, "🧠 Brain 2: Cognition Engine initialized")
     }
 
     private fun setupObjectDetector() {

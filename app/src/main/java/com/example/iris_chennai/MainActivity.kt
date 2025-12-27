@@ -21,7 +21,6 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.example.iris.ConversationManager
-import com.example.iris.GroqBrain
 import com.example.iris.VoiceManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -38,22 +37,18 @@ class MainActivity : AppCompatActivity() {
     private lateinit var gestureDetector: GestureDetector
 
     // ═══════════════════════════════════════════════════════════════
-    // BRAIN 2 UI COMPONENTS (Simple Text Display)
+    // BRAIN 2: COGNITION UI COMPONENTS
     // ═══════════════════════════════════════════════════════════════
     private lateinit var brain2StatusText: TextView
     private lateinit var brain2TranscriptText: TextView
     private lateinit var brain2ResponseText: TextView
 
     // ═══════════════════════════════════════════════════════════════
-    // BRAIN 2 COMPONENTS (Voice + LLM)
+    // BRAIN 2: COGNITION COMPONENTS (Gemini + GPS + Voice + LLM)
     // ═══════════════════════════════════════════════════════════════
     private lateinit var voiceManager: VoiceManager
-    private lateinit var groqBrain: GroqBrain
+    private lateinit var geminiBrain: GeminiBrain
     private lateinit var conversationManager: ConversationManager
-
-    // ═══════════════════════════════════════════════════════════════
-    // ✅ BRAIN 3 COMPONENTS (GPS Navigation)
-    // ═══════════════════════════════════════════════════════════════
     private lateinit var locationHelper: LocationHelper
 
     private var currentMode = Mode.DETECTION
@@ -61,11 +56,11 @@ class MainActivity : AppCompatActivity() {
     private var lastCapturedFrame: Bitmap? = null
 
     private enum class Mode {
-        DETECTION,  // Brain 1: YOLO object detection
-        VOICE       // Brain 2: LLM-powered voice guidance + Brain 3: GPS navigation
+        DETECTION,  // Brain 1: YOLO object detection + spatial audio + haptics
+        VOICE       // Brain 2: Cognition (Gemini + GPS + Voice + Scene Description)
     }
 
-    // ✅ Brain 3: Updated permissions with location
+    // Required permissions for both brains
     private val requiredPermissions = arrayOf(
         Manifest.permission.CAMERA,
         Manifest.permission.RECORD_AUDIO,
@@ -187,7 +182,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ═══════════════════════════════════════════════════════════════
-    // BRAIN 1: OBJECT DETECTION INITIALIZATION
+    // BRAIN 1: DETECTION INITIALIZATION
     // ═══════════════════════════════════════════════════════════════
 
     private fun initializeBrain1() {
@@ -220,11 +215,11 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         )
-        Log.d(TAG, "✅ Brain 1 (Object Detection) initialized")
+        Log.d(TAG, "✅ Brain 1: Detection initialized")
     }
 
     // ═══════════════════════════════════════════════════════════════
-    // BRAIN 2 + BRAIN 3: VOICE, LLM & GPS INITIALIZATION
+    // BRAIN 2: COGNITION INITIALIZATION (Gemini + GPS + Voice + LLM)
     // ═══════════════════════════════════════════════════════════════
 
     private fun initializeBrain2And3() {
@@ -266,13 +261,13 @@ class MainActivity : AppCompatActivity() {
                 }
             )
 
-            // Initialize GroqBrain
-            groqBrain = GroqBrain()
+            // Initialize GeminiBrain (OpenRouter/Gemini 3 Flash)
+            geminiBrain = GeminiBrain()
 
             // Initialize ConversationManager
-            conversationManager = ConversationManager(groqBrain)
+            conversationManager = ConversationManager(geminiBrain)
 
-            // ✅ Brain 3: Initialize LocationHelper
+            // Initialize LocationHelper for GPS context
             locationHelper = LocationHelper(
                 context = this,
                 onLocationUpdate = { locationInfo ->
@@ -293,9 +288,9 @@ class MainActivity : AppCompatActivity() {
                 }
             )
 
-            Log.d(TAG, "✅ Brain 2 (Voice + LLM) + Brain 3 (GPS) initialized")
+            Log.d(TAG, "✅ Brain 2: Cognition initialized (Gemini + GPS + Voice)")
         } catch (e: Exception) {
-            Log.e(TAG, "❌ Failed to initialize Brain 2/3", e)
+            Log.e(TAG, "❌ Failed to initialize Brain 2: Cognition", e)
             Toast.makeText(this, "Voice/GPS mode not available", Toast.LENGTH_SHORT).show()
         }
     }
@@ -340,13 +335,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun activateBrain2And3() {
-        Log.d(TAG, "🎤 Activating Brain 2 (Voice) + Brain 3 (GPS)")
+        Log.d(TAG, "🧠 Activating Brain 2: Cognition Mode")
 
-        // Stop Brain 1
+        // Pause Brain 1
         overlayView.clear()
         overlayView.visibility = android.view.View.GONE
 
-        // ✅ Show Brain 2 UI
+        // Show Brain 2 UI
         brain2StatusText.visibility = android.view.View.VISIBLE
         brain2StatusText.text = "📍 Getting location..."
         brain2StatusText.setBackgroundColor(Color.parseColor("#CCF57C00"))
@@ -357,7 +352,7 @@ class MainActivity : AppCompatActivity() {
         brain2ResponseText.visibility = android.view.View.VISIBLE
         brain2ResponseText.text = ""
 
-        // ✅ Brain 3: Get current location first
+        // Get current location first
         locationHelper.getLastKnownLocation { locationInfo ->
             runOnUiThread {
                 if (locationInfo != null) {
@@ -401,19 +396,19 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // ✅ Brain 3: Start continuous location updates
+        // Start continuous location updates
         locationHelper.startLocationUpdates()
 
         // Capture current frame for LLM context
         captureFrameForVoiceMode()
 
-        Toast.makeText(this, "🎤 Voice + GPS Mode - Press Vol Down to return", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "🧠 Cognition Mode - Press Vol Down to return", Toast.LENGTH_SHORT).show()
     }
 
     private fun activateBrain1() {
-        Log.d(TAG, "👁️ Activating Brain 1 (Detection Mode)")
+        Log.d(TAG, "👁️ Activating Brain 1: Detection Mode")
 
-        // Stop Brain 2 & 3
+        // Stop Brain 2: Cognition
         voiceManager.stopListening()
         voiceManager.stopSpeaking()
         locationHelper.stopLocationUpdates()
@@ -422,7 +417,7 @@ class MainActivity : AppCompatActivity() {
         lastCapturedFrame?.recycle()
         lastCapturedFrame = null
 
-        // ✅ Hide Brain 2 UI
+        // Hide Brain 2 UI
         brain2StatusText.visibility = android.view.View.GONE
         brain2TranscriptText.visibility = android.view.View.GONE
         brain2ResponseText.visibility = android.view.View.GONE
@@ -654,18 +649,18 @@ class MainActivity : AppCompatActivity() {
         try {
             voiceManager.cleanup()
             conversationManager.clearConversation()
-            groqBrain.clearCache()
-            locationHelper.stopLocationUpdates()  // ✅ Brain 3 cleanup
+            geminiBrain.clearCache()
+            locationHelper.stopLocationUpdates()
             lastCapturedFrame?.recycle()
             lastCapturedFrame = null
         } catch (e: Exception) {
             Log.e(TAG, "Cleanup error", e)
         }
 
-        Log.d(TAG, "🛑 Triple Brain System Shutdown Complete")
+        Log.d(TAG, "🛑 Dual Brain System Shutdown Complete")
     }
 
     companion object {
-        private const val TAG = "IRIS_TripleBrain"
+        private const val TAG = "IRIS_DualBrain"
     }
 }

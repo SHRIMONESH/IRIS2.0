@@ -2,6 +2,7 @@ package com.example.iris
 
 import android.graphics.Bitmap
 import android.util.Log
+import com.example.iris_chennai.GeminiBrain
 import com.example.iris_chennai.LocationInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -12,7 +13,7 @@ data class Message(
     val timestamp: Long = System.currentTimeMillis()
 )
 
-class ConversationManager(private val groqBrain: GroqBrain) {
+class ConversationManager(private val geminiBrain: GeminiBrain) {
 
     private val tag = "IRIS_CONV"
     private val conversationHistory = mutableListOf<Message>()
@@ -92,15 +93,15 @@ class ConversationManager(private val groqBrain: GroqBrain) {
                 // Build comprehensive prompt with conversation history and location
                 val conversationPrompt = buildConversationPrompt(userMessage)
 
-                Log.d(tag, "Sending request to Groq with context...")
+                Log.d(tag, "Sending request to Gemini 3 Flash via OpenRouter...")
 
-                val response = groqBrain.analyze(currentImage!!, conversationPrompt)
+                val response = geminiBrain.analyze(currentImage!!, conversationPrompt)
 
                 if (!response.startsWith("Error:")) {
                     addAssistantMessage(response)
-                    Log.d(tag, "Successfully got response from Groq")
+                    Log.d(tag, "Successfully got response from Gemini 3")
                 } else {
-                    Log.e(tag, "Error from Groq: $response")
+                    Log.e(tag, "Error from Gemini 3: $response")
                 }
 
                 response

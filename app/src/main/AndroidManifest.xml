@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- ════════════════════════════════════════════════════════════════ -->
-    <!-- 🧠 BRAIN 1: OBJECT DETECTION PERMISSIONS -->
+    <!-- 🧠 BRAIN 1: DETECTION PERMISSIONS -->
     <!-- ════════════════════════════════════════════════════════════════ -->
 
     <!-- Camera Permissions -->
@@ -13,22 +13,18 @@
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- ════════════════════════════════════════════════════════════════ -->
-    <!-- 🧠 BRAIN 2: VOICE + LLM PERMISSIONS -->
+    <!-- 🧠 BRAIN 2: COGNITION PERMISSIONS (Gemini + GPS + Voice) -->
     <!-- ════════════════════════════════════════════════════════════════ -->
 
     <!-- Microphone Permission - For voice input -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
-    <!-- Internet Permission - For Groq LLM API calls -->
+    <!-- Internet Permission - For Gemini LLM API calls -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- ════════════════════════════════════════════════════════════════ -->
-    <!-- 🧠 BRAIN 3: GPS NAVIGATION PERMISSIONS -->
-    <!-- ════════════════════════════════════════════════════════════════ -->
-
-    <!-- ✅ CRITICAL: Location permissions for GPS-based navigation -->
+    <!-- GPS Location permissions for navigation -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
@@ -53,8 +49,8 @@
         android:hardwareAccelerated="true">
 
         <!-- ════════════════════════════════════════════════════════════════ -->
-        <!-- MAIN ACTIVITY - Triple Brain System -->
-        <!-- Brain 1: YOLO Detection | Brain 2: Voice + LLM | Brain 3: GPS -->
+        <!-- MAIN ACTIVITY - Dual Brain System -->
+        <!-- Brain 1: Detection | Brain 2: Cognition -->
         <!-- ════════════════════════════════════════════════════════════════ -->
 
         <activity

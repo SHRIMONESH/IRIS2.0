@@ -55,7 +55,7 @@ data class PrioritizedObject(
 
 class LLMGuidance(
     private val context: Context,
-    private val groqApiKey: String,
+    private val openRouterApiKey: String = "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",
     private val language: String = "ta"  // "ta" for Tamil, "en" for English
 ) {
 
@@ -655,21 +655,23 @@ English only:
             })
 
             val requestBody = JSONObject().apply {
-                put("model", "llama-3.3-70b-versatile")
+                put("model", "google/gemini-2.0-flash-001")
                 put("messages", messagesArray)
-                put("max_completion_tokens", 80)
+                put("max_tokens", 100)
                 put("temperature", 0.4)
             }
 
             val request = Request.Builder()
-                .url("https://api.groq.com/openai/v1/chat/completions")
-                .addHeader("Authorization", "Bearer $groqApiKey")
+                .url("https://openrouter.ai/api/v1/chat/completions")
+                .addHeader("Authorization", "Bearer $openRouterApiKey")
+                .addHeader("HTTP-Referer", "https://iris-deye.app")
+                .addHeader("X-Title", "IRIS-DEYE")
                 .post(requestBody.toString().toRequestBody("application/json".toMediaType()))
                 .build()
 
             httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    Log.e(TAG, "Groq API failed: ${response.code}")
+                    Log.e(TAG, "OpenRouter API failed: ${response.code}")
                     return@withContext null
                 }
 
@@ -681,7 +683,7 @@ English only:
                     .getString("content")
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Groq API error: ${e.message}", e)
+            Log.e(TAG, "OpenRouter API error: ${e.message}", e)
             null
         }
     }
