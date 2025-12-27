@@ -3,7 +3,10 @@ package com.example.iris_chennai
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.*
+import android.media.AudioAttributes
+import android.media.SoundPool
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -15,7 +18,6 @@ import org.tensorflow.lite.Interpreter
 import org.tensorflow.lite.gpu.CompatibilityList
 import org.tensorflow.lite.gpu.GpuDelegate
 import java.io.BufferedReader
-import java.io.ByteArrayOutputStream
 import java.io.FileInputStream
 import java.io.InputStreamReader
 import java.nio.ByteBuffer
@@ -24,6 +26,8 @@ import java.nio.MappedByteBuffer
 import java.nio.channels.FileChannel
 import java.util.*
 import kotlin.math.sqrt
+import kotlin.math.max
+import kotlin.math.min
 
 class ObjectDetectorHelper(
     private val context: Context,
@@ -39,7 +43,7 @@ class ObjectDetectorHelper(
 
     private val confidenceThreshold = 0.25f
     private val iouThreshold = 0.45f
-    private val pixelPerMeter = 234f
+    // Note: pixelPerMeter removed - now using class-aware distance exclusively
 
     private var tts: TextToSpeech? = null
     private var isTtsReady = false
@@ -71,6 +75,64 @@ class ObjectDetectorHelper(
 
     // Track latest bitmap for LLM narration
     private var latestFrameBitmap: Bitmap? = null
+
+    // ═══════════════════════════════════════════════════════════════
+    // ✅ CLASS-AWARE DISTANCE SCALING (Real-world object heights in meters)
+    // ═══════════════════════════════════════════════════════════════
+    private val objectHeightMap = mapOf(
+        // Vehicles (tall objects)
+        "car" to 1.5f,
+        "truck" to 2.8f,
+        "bus" to 3.2f,
+        "motorcycle" to 1.1f,
+        "bicycle" to 1.0f,
+        "train" to 3.5f,
+        // People
+        "person" to 1.7f,
+        // Furniture
+        "chair" to 0.9f,
+        "bench" to 0.8f,
+        "couch" to 0.85f,
+        "dining table" to 0.75f,
+        "bed" to 0.6f,
+        // Street objects
+        "fire hydrant" to 0.5f,
+        "parking meter" to 1.2f,
+        "stop sign" to 2.1f,
+        "traffic light" to 0.6f,
+        // Animals
+        "dog" to 0.5f,
+        "cat" to 0.3f,
+        "cow" to 1.4f,
+        "horse" to 1.6f,
+        // Default reference height
+        "default" to 1.0f
+    )
+
+    // ═══════════════════════════════════════════════════════════════
+    // ✅ LOCAL-FIRST FEEDBACK TRACKING
+    // ═══════════════════════════════════════════════════════════════
+    @Volatile private var lastLocalAlertTime = 0L
+    @Volatile private var lastLocalAlertObject: String? = null
+    @Volatile private var isLocalSpeaking = false
+    private val MIN_LOCAL_ALERT_INTERVAL_MS = 2500L
+    private val CRITICAL_DISTANCE_THRESHOLD = 1.0f
+    private val WARNING_DISTANCE_THRESHOLD = 2.5f
+
+    // Reusable bitmap buffer to reduce GC
+    private var reusableBitmapBuffer: Bitmap? = null
+
+    // ═══════════════════════════════════════════════════════════════
+    // ✅ SPATIAL AUDIO SYSTEM
+    // Uses stereo panning to indicate object direction
+    // Left object = Audio from left speaker
+    // Right object = Audio from right speaker  
+    // Center object = Both speakers equally
+    // ═══════════════════════════════════════════════════════════════
+    private var soundPool: SoundPool? = null
+    private var alertSoundId: Int = 0
+    private var warningSoundId: Int = 0
+    private var isSoundPoolReady = false
 
     init {
         setupObjectDetector()
@@ -223,13 +285,20 @@ class ObjectDetectorHelper(
             val detections = postProcess(outputArray[0], imageWidth, imageHeight)
 
             val enhancedResults = detections.map { detection ->
-                val distance = calculateDistance(detection.boundingBox, imageWidth, imageHeight)
-                val spatialInfo = calculateSpatialInfo(detection.boundingBox, imageWidth, imageHeight)
+                // ✅ Step 1: Calculate class-aware distance FIRST
+                val distance = calculateDistanceClassAware(detection.boundingBox, detection.label, imageHeight)
+                // ✅ Step 2: Pass distance to spatialInfo for unified proximity calculation
+                val spatialInfo = calculateSpatialInfo(detection.boundingBox, imageWidth, imageHeight, distance)
                 val priority = calculatePriority(detection.label, spatialInfo)
                 EnhancedDetectionResult(detection, distance, spatialInfo, priority)
             }
 
             updateTracking(enhancedResults)
+
+            // ═══════════════════════════════════════════════════════════════
+            // ✅ LOCAL-FIRST FEEDBACK: Immediate warnings (no cloud delay!)
+            // ═══════════════════════════════════════════════════════════════
+            processLocalFeedback(enhancedResults)
 
             val detectedObjects = enhancedResults.map { result ->
                 DetectedObject(
@@ -246,6 +315,7 @@ class ObjectDetectorHelper(
                 )
             }
 
+            // ✅ LLM Guidance: Reserved for periodic scene narration (non-blocking)
             llmGuidance?.analyzeScene(detectedObjects, latestFrameBitmap)
 
             val inferenceTime = SystemClock.uptimeMillis() - startTime
@@ -264,57 +334,276 @@ class ObjectDetectorHelper(
     }
 
     // ═══════════════════════════════════════════════════════════════
-    // ✅ CRITICAL FIX: ImageProxy to Bitmap Conversion
+    // ✅ CRITICAL FIX: ImageProxy to Bitmap Conversion (NO JPEG!)
     // ═══════════════════════════════════════════════════════════════
 
     private fun imageProxyToBitmap(imageProxy: ImageProxy): Bitmap {
-        // ✅ CameraX built-in conversion - handles all formats automatically
+        // ✅ Priority 1: CameraX built-in conversion (fastest, uses hardware)
         return try {
             imageProxy.toBitmap()
         } catch (e: Exception) {
-            // ✅ Fallback to manual YUV conversion if built-in fails
-            Log.w(TAG, "Built-in toBitmap() failed, using manual conversion", e)
-            convertYuvToBitmap(imageProxy)
+            // ✅ Priority 2: Direct YUV-to-RGB conversion (NO JPEG compression!)
+            Log.w(TAG, "Built-in toBitmap() failed, using optimized YUV conversion", e)
+            convertYuvToBitmapDirect(imageProxy)
         }
     }
 
-    // ✅ Manual YUV to Bitmap conversion (fallback method)
-    private fun convertYuvToBitmap(imageProxy: ImageProxy): Bitmap {
+    // ═══════════════════════════════════════════════════════════════
+    // ✅ OPTIMIZED: Direct YUV_420_888 to RGB Bitmap (No JPEG Bottleneck!)
+    // ═══════════════════════════════════════════════════════════════
+    private fun convertYuvToBitmapDirect(imageProxy: ImageProxy): Bitmap {
         val planes = imageProxy.planes
 
-        // Safety check: Ensure we have YUV format (3 planes)
         if (planes.size < 3) {
             throw IllegalArgumentException("Expected YUV format with 3 planes, got ${planes.size} planes")
         }
 
-        val yBuffer = planes[0].buffer
-        val uBuffer = planes[1].buffer
-        val vBuffer = planes[2].buffer
+        val width = imageProxy.width
+        val height = imageProxy.height
 
-        val ySize = yBuffer.remaining()
-        val uSize = uBuffer.remaining()
-        val vSize = vBuffer.remaining()
+        // Get plane data
+        val yPlane = planes[0]
+        val uPlane = planes[1]
+        val vPlane = planes[2]
 
-        val nv21 = ByteArray(ySize + uSize + vSize)
+        val yBuffer = yPlane.buffer
+        val uBuffer = uPlane.buffer
+        val vBuffer = vPlane.buffer
 
-        yBuffer.get(nv21, 0, ySize)
-        vBuffer.get(nv21, ySize, vSize)
-        uBuffer.get(nv21, ySize + vSize, uSize)
+        val yRowStride = yPlane.rowStride
+        val uvRowStride = uPlane.rowStride
+        val uvPixelStride = uPlane.pixelStride
 
-        val yuvImage = YuvImage(nv21, ImageFormat.NV21, imageProxy.width, imageProxy.height, null)
-        val out = ByteArrayOutputStream()
-        yuvImage.compressToJpeg(Rect(0, 0, imageProxy.width, imageProxy.height), 100, out)
-        val imageBytes = out.toByteArray()
+        // Reuse bitmap buffer to reduce GC
+        val outputBitmap = if (reusableBitmapBuffer != null &&
+            reusableBitmapBuffer!!.width == width &&
+            reusableBitmapBuffer!!.height == height) {
+            reusableBitmapBuffer!!
+        } else {
+            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+                reusableBitmapBuffer = it
+            }
+        }
 
-        return BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
+        val pixels = IntArray(width * height)
+
+        // ✅ Direct YUV to RGB conversion (no JPEG encoding!)
+        var pixelIndex = 0
+        for (row in 0 until height) {
+            for (col in 0 until width) {
+                // Y plane: one byte per pixel
+                val yIndex = row * yRowStride + col
+                val y = (yBuffer.get(yIndex).toInt() and 0xFF)
+
+                // UV planes: subsampled 2x2
+                val uvRow = row / 2
+                val uvCol = col / 2
+                val uvIndex = uvRow * uvRowStride + uvCol * uvPixelStride
+
+                val u = (uBuffer.get(uvIndex).toInt() and 0xFF) - 128
+                val v = (vBuffer.get(uvIndex).toInt() and 0xFF) - 128
+
+                // YUV to RGB conversion (ITU-R BT.601)
+                val r = (y + 1.370705f * v).toInt()
+                val g = (y - 0.337633f * u - 0.698001f * v).toInt()
+                val b = (y + 1.732446f * u).toInt()
+
+                // Clamp and pack ARGB
+                pixels[pixelIndex++] = (0xFF shl 24) or
+                        (clamp(r) shl 16) or
+                        (clamp(g) shl 8) or
+                        clamp(b)
+            }
+        }
+
+        outputBitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+        return outputBitmap
     }
 
-    // Rest of your helper methods remain unchanged...
+    // ✅ Fast clamp helper
+    private fun clamp(value: Int): Int = max(0, min(255, value))
 
-    private fun calculateSpatialInfo(box: RectF, frameWidth: Int, frameHeight: Int): SpatialInfo {
+    // ═══════════════════════════════════════════════════════════════
+    // ✅ LOCAL-FIRST IMMEDIATE FEEDBACK (No Cloud Dependency!)
+    // ═══════════════════════════════════════════════════════════════
+    private fun processLocalFeedback(enhancedResults: List<EnhancedDetectionResult>) {
+        if (!isTtsReady || isLocalSpeaking) return
+
+        val now = SystemClock.uptimeMillis()
+        val timeSinceLastAlert = now - lastLocalAlertTime
+
+        // Find the most critical object
+        val criticalObject = enhancedResults
+            .filter { it.distance < CRITICAL_DISTANCE_THRESHOLD }
+            .minByOrNull { it.distance }
+
+        val warningObject = if (criticalObject == null) {
+            enhancedResults
+                .filter { it.distance >= CRITICAL_DISTANCE_THRESHOLD && it.distance < WARNING_DISTANCE_THRESHOLD }
+                .filter { it.spatialInfo.horizontalPosition == "center" }
+                .minByOrNull { it.distance }
+        } else null
+
+        val targetObject = criticalObject ?: warningObject
+
+        if (targetObject != null) {
+            val objectKey = "${targetObject.detection.label}_${targetObject.spatialInfo.horizontalPosition}"
+
+            // Debounce: Don't repeat the same alert too quickly
+            if (timeSinceLastAlert < MIN_LOCAL_ALERT_INTERVAL_MS && lastLocalAlertObject == objectKey) {
+                return
+            }
+
+            lastLocalAlertTime = now
+            lastLocalAlertObject = objectKey
+
+            // Trigger immediate local feedback
+            val isCritical = criticalObject != null
+            speakLocalWarning(targetObject, isCritical)
+
+            // Haptic feedback for critical
+            if (isCritical && enableHaptics) {
+                triggerLocalHaptic(targetObject.spatialInfo.horizontalPosition)
+            }
+        }
+    }
+
+    /**
+     * ✅ IMMEDIATE LOCAL TTS WITH SPATIAL AUDIO
+     * Uses stereo panning to indicate object direction.
+     * Left object = Audio from left speaker (pan = -1.0)
+     * Right object = Audio from right speaker (pan = 1.0)
+     * Center object = Both speakers equally (pan = 0.0)
+     */
+    private fun speakLocalWarning(result: EnhancedDetectionResult, isCritical: Boolean) {
+        if (!isTtsReady) return
+
+        val label = result.detection.label
+        val position = result.spatialInfo.horizontalPosition
+        val distanceStr = String.format("%.1f", result.distance)
+
+        val message = if (isCritical) {
+            // Critical: Short, urgent message
+            when (position) {
+                "center" -> "Stop! $label ahead"
+                "left", "far left" -> "Stop! $label on left"
+                "right", "far right" -> "Stop! $label on right"
+                else -> "Stop! $label nearby"
+            }
+        } else {
+            // Warning: Slightly more informative
+            when (position) {
+                "center" -> "Caution, $label ahead, $distanceStr meters"
+                "left", "far left" -> "$label on your left"
+                "right", "far right" -> "$label on your right"
+                else -> "$label nearby"
+            }
+        }
+
+        isLocalSpeaking = true
+        val utteranceId = "local_${UUID.randomUUID()}"
+
+        // Set up completion listener
+        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(id: String?) {
+                Log.d(TAG, "🎤 Local warning started: $message")
+            }
+            override fun onDone(id: String?) {
+                isLocalSpeaking = false
+                Log.d(TAG, "✅ Local warning completed")
+            }
+            override fun onError(id: String?) {
+                isLocalSpeaking = false
+                Log.e(TAG, "❌ Local warning error")
+            }
+        })
+
+        // ═══════════════════════════════════════════════════════════════
+        // ✅ SPATIAL AUDIO: Apply stereo panning based on object position
+        // ═══════════════════════════════════════════════════════════════
+        val params = Bundle()
+        
+        if (enableSpatialAudio) {
+            // Calculate pan value: -1.0 (full left) to 1.0 (full right)
+            val pan = calculateSpatialPan(position)
+            params.putFloat(TextToSpeech.Engine.KEY_PARAM_PAN, pan)
+            Log.d(TAG, "🔊 Spatial Audio: position=$position, pan=$pan")
+        }
+
+        // Speak with high priority (flush queue) + spatial params
+        tts?.speak(message, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
+        Log.d(TAG, "🔊 LOCAL: $message")
+    }
+
+    /**
+     * ✅ SPATIAL AUDIO PAN CALCULATION
+     * Converts object position to stereo pan value.
+     * 
+     * Pan values:
+     * -1.0 = Full left speaker
+     *  0.0 = Both speakers (center)
+     *  1.0 = Full right speaker
+     * 
+     * For visually impaired navigation:
+     * - "far left" = strong left pan (-0.9) 
+     * - "left" = moderate left pan (-0.6)
+     * - "center" = balanced (0.0)
+     * - "right" = moderate right pan (0.6)
+     * - "far right" = strong right pan (0.9)
+     */
+    private fun calculateSpatialPan(position: String): Float {
+        return when (position) {
+            "far left" -> -0.9f   // Almost full left
+            "left" -> -0.6f       // Moderate left
+            "center" -> 0.0f      // Balanced
+            "right" -> 0.6f       // Moderate right
+            "far right" -> 0.9f   // Almost full right
+            else -> 0.0f          // Default center
+        }
+    }
+
+    /**
+     * ✅ Immediate haptic feedback based on object position
+     * NOW PROPERLY CHECKS enableHaptics setting!
+     */
+    private fun triggerLocalHaptic(position: String) {
+        // ✅ CRITICAL FIX: Check haptics setting from SharedPreferences (live read)
+        val hapticsEnabled = preferences?.getBoolean("enable_haptics", true) ?: true
+        
+        if (!hapticsEnabled) {
+            Log.d(TAG, "🚫 Haptics disabled - skipping local vibration")
+            return
+        }
+        
+        vibrator?.let { v ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val pattern = when (position) {
+                    "center" -> longArrayOf(0, 100, 50, 100, 50, 100) // Triple pulse
+                    "left", "far left" -> longArrayOf(0, 150, 100, 150) // Double pulse (left feel)
+                    "right", "far right" -> longArrayOf(0, 150, 100, 150) // Double pulse (right feel)
+                    else -> longArrayOf(0, 200) // Single pulse
+                }
+                v.vibrate(VibrationEffect.createWaveform(pattern, -1))
+                Log.d(TAG, "📳 Local haptic triggered: $position")
+            } else {
+                @Suppress("DEPRECATION")
+                v.vibrate(200)
+                Log.d(TAG, "📳 Local haptic triggered (legacy): $position")
+            }
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // ✅ UNIFIED SPATIAL INFO CALCULATION
+    // Now accepts the class-aware distance to ensure consistency
+    // ═══════════════════════════════════════════════════════════════
+    private fun calculateSpatialInfo(box: RectF, frameWidth: Int, frameHeight: Int, classAwareDistance: Float): SpatialInfo {
         val centerX = (box.left + box.right) / 2
         val centerY = (box.top + box.bottom) / 2
 
+        // ═══════════════════════════════════════════════════════════════
+        // HORIZONTAL POSITION (Based on X coordinate in frame)
+        // ═══════════════════════════════════════════════════════════════
         val horizontalPosition = when {
             centerX < frameWidth * 0.25f -> "far left"
             centerX < frameWidth * 0.45f -> "left"
@@ -323,30 +612,33 @@ class ObjectDetectorHelper(
             else -> "far right"
         }
 
+        // ═══════════════════════════════════════════════════════════════
+        // VERTICAL POSITION (Based on Y coordinate in frame)
+        // ═══════════════════════════════════════════════════════════════
         val verticalPosition = when {
             centerY < frameHeight * 0.33f -> "high"
             centerY > frameHeight * 0.67f -> "low"
             else -> "eye level"
         }
 
-        val frameCenterX = frameWidth / 2f
-        val frameCenterY = frameHeight.toFloat()
-        val dx = centerX - frameCenterX
-        val dy = centerY - frameCenterY
-        val pixelDistance = sqrt(dx * dx + dy * dy)
-        val distanceMeters = pixelDistance / pixelPerMeter
-
+        // ═══════════════════════════════════════════════════════════════
+        // ✅ PROXIMITY LEVEL (Now uses CLASS-AWARE distance!)
+        // This fixes the tilt sensitivity issue
+        // ═══════════════════════════════════════════════════════════════
         val proximityLevel = when {
-            distanceMeters < 0.5f -> "immediate"
-            distanceMeters < 1.5f -> "very close"
-            distanceMeters < 3.0f -> "close"
-            distanceMeters < 5.0f -> "nearby"
+            classAwareDistance < 0.5f -> "immediate"
+            classAwareDistance < 1.5f -> "very close"
+            classAwareDistance < 3.0f -> "close"
+            classAwareDistance < 5.0f -> "nearby"
             else -> "distant"
         }
 
-        val angle = Math.toDegrees(Math.atan2(dy.toDouble(), dx.toDouble())).toFloat()
+        // Angle from center (for potential future use)
+        val frameCenterX = frameWidth / 2f
+        val dx = centerX - frameCenterX
+        val angle = Math.toDegrees(Math.atan2(0.0, dx.toDouble())).toFloat()
 
-        return SpatialInfo(horizontalPosition, verticalPosition, proximityLevel, distanceMeters, angle)
+        return SpatialInfo(horizontalPosition, verticalPosition, proximityLevel, classAwareDistance, angle)
     }
 
     private fun calculatePriority(label: String, spatialInfo: SpatialInfo): Priority {
@@ -417,7 +709,20 @@ class ObjectDetectorHelper(
     fun toggleHaptics() {
         enableHaptics = !enableHaptics
         preferences?.edit()?.putBoolean("enable_haptics", enableHaptics)?.apply()
+        
+        // ✅ Log the state change clearly
+        Log.d(TAG, "⚙️ Haptics toggled: enabled=$enableHaptics")
+        
         speak(if (enableHaptics) "Haptic feedback enabled" else "Haptic feedback disabled")
+    }
+
+    fun toggleSpatialAudio() {
+        enableSpatialAudio = !enableSpatialAudio
+        preferences?.edit()?.putBoolean("enable_spatial_audio", enableSpatialAudio)?.apply()
+        
+        Log.d(TAG, "⚙️ Spatial audio toggled: enabled=$enableSpatialAudio")
+        
+        speak(if (enableSpatialAudio) "Spatial audio enabled" else "Spatial audio disabled")
     }
 
     fun setDistanceUnit(unit: DistanceUnit) {
@@ -528,17 +833,33 @@ class ObjectDetectorHelper(
     }
 
     private fun calculateDistance(boundingBox: RectF, frameWidth: Int, frameHeight: Int): Float {
-        val centerPointX = frameWidth / 2f
-        val centerPointY = frameHeight.toFloat()
+        return calculateDistanceClassAware(boundingBox, "default", frameHeight)
+    }
 
-        val objectCenterX = (boundingBox.left + boundingBox.right) / 2
-        val objectCenterY = (boundingBox.top + boundingBox.bottom) / 2
+    /**
+     * ✅ CLASS-AWARE DISTANCE CALCULATION
+     * Uses real-world object heights for more accurate distance estimation.
+     * 
+     * Formula: distance = (realHeight * focalLength) / pixelHeight
+     * Simplified: distance = (realHeight * frameHeight * scaleFactor) / boundingBoxHeight
+     */
+    private fun calculateDistanceClassAware(boundingBox: RectF, label: String, frameHeight: Int): Float {
+        val boxHeight = boundingBox.height()
+        if (boxHeight <= 0) return Float.MAX_VALUE
 
-        val dx = objectCenterX - centerPointX
-        val dy = objectCenterY - centerPointY
-        val pixelDistance = sqrt(dx * dx + dy * dy)
+        // Get real-world height for this object class
+        val realWorldHeight = objectHeightMap[label.lowercase(Locale.US)] ?: objectHeightMap["default"]!!
 
-        return pixelDistance / pixelPerMeter
+        // Calibration factor (tuned for typical phone camera ~60° FOV)
+        // This represents: focalLength / sensorHeight ratio
+        val calibrationFactor = 0.8f
+
+        // Distance estimation using similar triangles
+        // When object fills full frame height, it's at ~1m for a 1m tall object
+        val distance = (realWorldHeight * frameHeight * calibrationFactor) / boxHeight
+
+        // Clamp to reasonable range (0.3m to 20m)
+        return distance.coerceIn(0.3f, 20.0f)
     }
 
     fun cleanup() {
@@ -547,11 +868,14 @@ class ObjectDetectorHelper(
         interpreter?.close()
         gpuDelegate?.close()
         llmGuidance?.cleanup()
+        soundPool?.release()  // ✅ Release sound pool
         interpreter = null
         gpuDelegate = null
         tts = null
         llmGuidance = null
+        soundPool = null
         latestFrameBitmap = null
+        reusableBitmapBuffer = null  // ✅ Clear reusable buffer
         Log.d(TAG, "✅ Cleanup completed")
     }
 

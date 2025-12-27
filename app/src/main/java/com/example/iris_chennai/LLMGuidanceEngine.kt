@@ -75,7 +75,26 @@ class LLMGuidance(
         private const val MIN_TIME_BETWEEN_NARRATIONS_MS = 20_000L
 
         private const val SCENE_STABILITY_FRAMES = 4
+        
+        // ═════════════════════════════════════════════════════════
+        // ✅ SHARED PREFERENCES KEY (Same as ObjectDetectorHelper)
+        // ═════════════════════════════════════════════════════════
+        private const val PREFS_NAME = "accessibility_prefs"
+        private const val KEY_ENABLE_HAPTICS = "enable_haptics"
+        private const val KEY_ENABLE_SPATIAL_AUDIO = "enable_spatial_audio"
     }
+
+    // ═════════════════════════════════════════════════════════
+    // ✅ SHARED SETTINGS (Synced with ObjectDetectorHelper)
+    // ═════════════════════════════════════════════════════════
+    private val preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    
+    // Check haptics setting LIVE from SharedPreferences (not cached)
+    private val isHapticsEnabled: Boolean
+        get() = preferences.getBoolean(KEY_ENABLE_HAPTICS, true)
+    
+    private val isSpatialAudioEnabled: Boolean
+        get() = preferences.getBoolean(KEY_ENABLE_SPATIAL_AUDIO, true)
 
     // TTS engine
     private var tts: TextToSpeech? = null
@@ -355,15 +374,27 @@ class LLMGuidance(
     }
 
     /**
-     * Vibration patterns
+     * Vibration patterns - ✅ NOW CHECKS HAPTICS SETTING
      */
     private fun triggerCriticalVibration() {
+        // ✅ CHECK HAPTICS SETTING BEFORE VIBRATING
+        if (!isHapticsEnabled) {
+            Log.d(TAG, "🚫 Haptics disabled - skipping critical vibration")
+            return
+        }
+        
         val effect = VibrationEffect.createOneShot(800, VibrationEffect.DEFAULT_AMPLITUDE)
         vibrator.vibrate(effect)
         Log.d(TAG, "📳 CRITICAL vibration")
     }
 
     private fun triggerWarningVibration(position: String) {
+        // ✅ CHECK HAPTICS SETTING BEFORE VIBRATING
+        if (!isHapticsEnabled) {
+            Log.d(TAG, "🚫 Haptics disabled - skipping warning vibration")
+            return
+        }
+        
         val effect = when (position) {
             "left" -> VibrationEffect.createWaveform(longArrayOf(0, 200, 300, 200), -1)
             "right" -> VibrationEffect.createWaveform(longArrayOf(0, 200, 300, 200, 300, 150), -1)
