@@ -2,7 +2,7 @@
   <img src="LOGOIRIS.png" alt="IRIS Logo" width="180"/>
 </p>
 
-<h1 align="center">IRIS — Intelligent Real-time Inclusive System</h1>
+<h1 align="center">IRIS — Intelligent Real-world Interaction System</h1>
 
 <p align="center">
   <strong>A Triple-Brain AI Navigation System for the Visually Impaired</strong>
@@ -31,7 +31,7 @@
 
 ## Overview
 
-**IRIS** (Intelligent Real-time Inclusive System) is a production-grade Android application engineered to empower visually impaired individuals with real-time environmental awareness, intelligent conversational assistance, and autonomous indoor navigation capabilities.
+**IRIS** (Intelligent Real-world Interaction System) is a production-grade Android application engineered to empower visually impaired individuals with real-time environmental awareness, intelligent conversational assistance, and autonomous indoor navigation capabilities.
 
 Built on a revolutionary **Triple-Brain Architecture**, IRIS seamlessly integrates on-device computer vision, cloud-based large language models, and augmented reality spatial tracking to deliver a comprehensive assistive experience that adapts to the user's context and needs.
 
