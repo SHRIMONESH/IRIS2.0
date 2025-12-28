@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.example.iris_chennai"
+    namespace = "com.iris.digitaleye"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.example.iris_chennai"
+        applicationId = "com.iris.digitaleye"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
@@ -171,6 +171,15 @@ dependencies {
     // Downloads model once (~30-40MB), then offline
     // ============================================
     implementation("com.google.mlkit:translate:17.0.2")
+
+    // ════════════════════════════════════════════════════════════════
+    // 🧠 BRAIN 3: NAVIGATION (ARCore + ElevenLabs TTS)
+    // ════════════════════════════════════════════════════════════════
+
+    // ============================================
+    // ARCore - Pose tracking for navigation
+    // ============================================
+    implementation("com.google.ar:core:1.43.0")
 }
 
 // ════════════════════════════════════════════════════════════════

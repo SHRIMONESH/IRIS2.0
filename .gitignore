@@ -1,15 +1,107 @@
+# ═══════════════════════════════════════════════════════════════
+# IRIS D-EYE .gitignore
+# ═══════════════════════════════════════════════════════════════
+
+# ─────────────────────────────────────────────────────────────────
+# Gradle
+# ─────────────────────────────────────────────────────────────────
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# ─────────────────────────────────────────────────────────────────
+# Android Studio / IntelliJ IDEA
+# ─────────────────────────────────────────────────────────────────
+.idea/
 *.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
+*.ipr
+*.iws
+.idea/caches/
+.idea/libraries/
+.idea/modules.xml
+.idea/workspace.xml
+.idea/navEditor.xml
+.idea/assetWizardSettings.xml
+.idea/dictionaries/
+.idea/vcs.xml
+.idea/gradle.xml
+.idea/misc.xml
+.idea/jarRepositories.xml
+.idea/compiler.xml
+
+# ─────────────────────────────────────────────────────────────────
+# Local configuration (API keys, signing configs)
+# ─────────────────────────────────────────────────────────────────
 local.properties
+*.keystore
+*.jks
+keystore.properties
+secrets.properties
+
+# ─────────────────────────────────────────────────────────────────
+# Build outputs
+# ─────────────────────────────────────────────────────────────────
+/build/
+/app/build/
+/captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# ─────────────────────────────────────────────────────────────────
+# Native build
+# ─────────────────────────────────────────────────────────────────
+.externalNativeBuild/
+.cxx/
+*.so
+obj/
+
+# ─────────────────────────────────────────────────────────────────
+# Kotlin
+# ─────────────────────────────────────────────────────────────────
+.kotlin/
+
+# ─────────────────────────────────────────────────────────────────
+# Logs and crash reports
+# ─────────────────────────────────────────────────────────────────
+*.log
+hs_err_pid*.log
+replay_pid*.log
+crashlytics-build.properties
+
+# ─────────────────────────────────────────────────────────────────
+# OS generated files
+# ─────────────────────────────────────────────────────────────────
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# ─────────────────────────────────────────────────────────────────
+# Editor backups and temp files
+# ─────────────────────────────────────────────────────────────────
+*~
+*.swp
+*.swo
+*.bak
+*.tmp
+*.temp
+
+# ─────────────────────────────────────────────────────────────────
+# Test outputs
+# ─────────────────────────────────────────────────────────────────
+/test-results/
+/connected-test-results/
+
+# ─────────────────────────────────────────────────────────────────
+# Proguard
+# ─────────────────────────────────────────────────────────────────
+proguard/
+mapping.txt
+seeds.txt
+usage.txt

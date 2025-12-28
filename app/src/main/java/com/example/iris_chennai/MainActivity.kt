@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.opengl.GLSurfaceView
 import android.os.Bundle
 import android.util.Log
 import android.util.Size
@@ -11,6 +12,7 @@ import android.view.GestureDetector
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -44,6 +46,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var brain2ResponseText: TextView
 
     // ═══════════════════════════════════════════════════════════════
+    // BRAIN 3: NAVIGATION UI COMPONENTS
+    // ═══════════════════════════════════════════════════════════════
+    private lateinit var brain3StatusText: TextView
+    private lateinit var brain3DebugText: TextView
+    private lateinit var arSurfaceView: GLSurfaceView
+    private var blindNavManager: BlindNavManager? = null
+
+    // ═══════════════════════════════════════════════════════════════
     // BRAIN 2: COGNITION COMPONENTS (Gemini + GPS + Voice + LLM)
     // ═══════════════════════════════════════════════════════════════
     private lateinit var voiceManager: VoiceManager
@@ -57,7 +67,8 @@ class MainActivity : AppCompatActivity() {
 
     private enum class Mode {
         DETECTION,  // Brain 1: YOLO object detection + spatial audio + haptics
-        VOICE       // Brain 2: Cognition (Gemini + GPS + Voice + Scene Description)
+        VOICE,      // Brain 2: Cognition (Gemini + GPS + Voice + Scene Description)
+        NAVIGATION  // Brain 3: BlindNav (ARCore + Turn Detection + Voice Guidance)
     }
 
     // Required permissions for both brains
@@ -120,12 +131,45 @@ class MainActivity : AppCompatActivity() {
             visibility = android.view.View.GONE
         }
 
+        // ✅ Brain 3 Navigation UI - Status and Debug
+        brain3StatusText = TextView(this).apply {
+            id = android.view.View.generateViewId()
+            text = "🧭 Navigation Mode"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#CC1565C0"))
+            setPadding(24, 16, 24, 16)
+            gravity = Gravity.CENTER
+            visibility = android.view.View.GONE
+        }
+
+        brain3DebugText = TextView(this).apply {
+            id = android.view.View.generateViewId()
+            text = "DEBUG ▾"
+            textSize = 13f
+            setTextColor(Color.GREEN)
+            setBackgroundColor(Color.parseColor("#66000000"))
+            setPadding(20, 20, 20, 20)
+            visibility = android.view.View.GONE
+        }
+
+        // ✅ Brain 3 AR Surface View (GLSurfaceView for ARCore)
+        arSurfaceView = GLSurfaceView(this).apply {
+            id = android.view.View.generateViewId()
+            setEGLContextClientVersion(2)
+            preserveEGLContextOnPause = true
+            visibility = android.view.View.GONE
+        }
+
         // Add views to layout
         rootLayout.addView(previewView)
         rootLayout.addView(overlayView)
+        rootLayout.addView(arSurfaceView)
         rootLayout.addView(brain2StatusText)
         rootLayout.addView(brain2TranscriptText)
         rootLayout.addView(brain2ResponseText)
+        rootLayout.addView(brain3StatusText)
+        rootLayout.addView(brain3DebugText)
 
         // Set layout constraints
         val previewParams = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(
@@ -164,11 +208,33 @@ class MainActivity : AppCompatActivity() {
         responseParams.topMargin = 8
         brain2ResponseText.layoutParams = responseParams
 
+        // Brain 3 UI Layout
+        val arParams = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(
+            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.MATCH_PARENT,
+            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.MATCH_PARENT
+        )
+        arSurfaceView.layoutParams = arParams
+
+        val brain3StatusParams = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(
+            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.MATCH_PARENT,
+            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.WRAP_CONTENT
+        )
+        brain3StatusParams.topToTop = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+        brain3StatusText.layoutParams = brain3StatusParams
+
+        val brain3DebugParams = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(
+            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.MATCH_PARENT,
+            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.WRAP_CONTENT
+        )
+        brain3DebugParams.bottomToBottom = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+        brain3DebugText.layoutParams = brain3DebugParams
+
         setContentView(rootLayout)
 
         setupGestureControls()
         initializeBrain1()
-        initializeBrain2And3()
+        initializeBrain2()
+        initializeBrain3()
 
         if (allPermissionsGranted()) {
             startCamera()
@@ -222,7 +288,7 @@ class MainActivity : AppCompatActivity() {
     // BRAIN 2: COGNITION INITIALIZATION (Gemini + GPS + Voice + LLM)
     // ═══════════════════════════════════════════════════════════════
 
-    private fun initializeBrain2And3() {
+    private fun initializeBrain2() {
         try {
             // Initialize VoiceManager
             voiceManager = VoiceManager(
@@ -296,6 +362,58 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ═══════════════════════════════════════════════════════════════
+    // BRAIN 3: NAVIGATION INITIALIZATION (ARCore + BlindNav)
+    // Lazy initialization - only initializes when Brain 3 is first activated
+    // ═══════════════════════════════════════════════════════════════
+
+    private var brain3Initialized = false
+
+    private fun initializeBrain3() {
+        // Brain 3 uses lazy initialization - will be fully initialized when activated
+        Log.d(TAG, "✅ Brain 3: Navigation prepared (will initialize on first use)")
+    }
+
+    private fun ensureBrain3Initialized(): Boolean {
+        if (brain3Initialized) return true
+        
+        return try {
+            blindNavManager = BlindNavManager(
+                context = this,
+                onStatusUpdate = { status ->
+                    runOnUiThread {
+                        brain3StatusText.text = status
+                    }
+                },
+                onDebugUpdate = { debug ->
+                    runOnUiThread {
+                        brain3DebugText.text = debug
+                    }
+                }
+            )
+
+            // Set the renderer for AR surface
+            arSurfaceView.setRenderer(blindNavManager)
+            arSurfaceView.renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+
+            // Initialize ARCore
+            if (blindNavManager?.initialize() == true) {
+                Log.d(TAG, "✅ Brain 3: Navigation initialized (ARCore + ElevenLabs)")
+                brain3Initialized = true
+                true
+            } else {
+                Log.w(TAG, "⚠️ Brain 3: ARCore not available")
+                Toast.makeText(this, "ARCore not available on this device", Toast.LENGTH_LONG).show()
+                false
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "❌ Failed to initialize Brain 3: ${e.message}", e)
+            Toast.makeText(this, "Navigation mode not available", Toast.LENGTH_SHORT).show()
+            blindNavManager = null
+            false
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════════════
     // VOLUME BUTTON CONTROL (Brain Mode Switching)
     // ═══════════════════════════════════════════════════════════════
 
@@ -306,14 +424,36 @@ class MainActivity : AppCompatActivity() {
         when (keyCode) {
             KeyEvent.KEYCODE_VOLUME_DOWN -> {
                 if (action == KeyEvent.ACTION_DOWN) {
-                    toggleBrainMode()
+                    // Toggle between Detection and Voice modes
+                    if (currentMode == Mode.NAVIGATION) {
+                        // If in navigation, go back to detection first
+                        deactivateBrain3()
+                        currentMode = Mode.DETECTION
+                        Toast.makeText(this, "👁️ Detection Mode", Toast.LENGTH_SHORT).show()
+                    } else {
+                        toggleBrain1And2()
+                    }
                 }
                 return true
             }
             KeyEvent.KEYCODE_VOLUME_UP -> {
-                return super.dispatchKeyEvent(event)
+                if (action == KeyEvent.ACTION_DOWN) {
+                    // Activate/use Brain 3 Navigation
+                    handleVolumeUp()
+                }
+                return true
             }
             else -> return super.dispatchKeyEvent(event)
+        }
+    }
+
+    private fun handleVolumeUp() {
+        if (currentMode == Mode.NAVIGATION) {
+            // Already in navigation mode - handle navigation action
+            blindNavManager?.handleVolumeUp()
+        } else {
+            // Switch to navigation mode
+            activateBrain3()
         }
     }
 
@@ -321,20 +461,41 @@ class MainActivity : AppCompatActivity() {
     // MODE SWITCHING LOGIC
     // ═══════════════════════════════════════════════════════════════
 
-    private fun toggleBrainMode() {
+    private fun toggleBrain1And2() {
         currentMode = when (currentMode) {
             Mode.DETECTION -> {
-                activateBrain2And3()
+                activateBrain2()
                 Mode.VOICE
             }
             Mode.VOICE -> {
                 activateBrain1()
                 Mode.DETECTION
             }
+            Mode.NAVIGATION -> {
+                // Should not happen, handled above
+                Mode.DETECTION
+            }
         }
     }
 
-    private fun activateBrain2And3() {
+    private fun toggleBrainMode() {
+        currentMode = when (currentMode) {
+            Mode.DETECTION -> {
+                activateBrain2()
+                Mode.VOICE
+            }
+            Mode.VOICE -> {
+                activateBrain1()
+                Mode.DETECTION
+            }
+            Mode.NAVIGATION -> {
+                deactivateBrain3()
+                Mode.DETECTION
+            }
+        }
+    }
+
+    private fun activateBrain2() {
         Log.d(TAG, "🧠 Activating Brain 2: Cognition Mode")
 
         // Pause Brain 1
@@ -423,6 +584,67 @@ class MainActivity : AppCompatActivity() {
         brain2ResponseText.visibility = android.view.View.GONE
 
         // Restart Brain 1
+        overlayView.visibility = android.view.View.VISIBLE
+
+        Toast.makeText(this, "👁️ Detection Mode Active", Toast.LENGTH_SHORT).show()
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // BRAIN 3: NAVIGATION ACTIVATION/DEACTIVATION
+    // ═══════════════════════════════════════════════════════════════
+
+    private fun activateBrain3() {
+        Log.d(TAG, "🧭 Activating Brain 3: Navigation Mode")
+
+        // Lazy initialize Brain 3 on first use
+        if (!ensureBrain3Initialized()) {
+            Log.e(TAG, "❌ Cannot activate Brain 3 - initialization failed")
+            return
+        }
+
+        // Stop any active Brain 1 or 2
+        if (currentMode == Mode.VOICE) {
+            voiceManager.stopListening()
+            voiceManager.stopSpeaking()
+            locationHelper.stopLocationUpdates()
+            conversationManager.clearConversation()
+        }
+
+        // Hide Brain 1 & 2 UI
+        overlayView.visibility = android.view.View.GONE
+        previewView.visibility = android.view.View.GONE
+        brain2StatusText.visibility = android.view.View.GONE
+        brain2TranscriptText.visibility = android.view.View.GONE
+        brain2ResponseText.visibility = android.view.View.GONE
+
+        // Show Brain 3 UI
+        arSurfaceView.visibility = android.view.View.VISIBLE
+        brain3StatusText.visibility = android.view.View.VISIBLE
+        brain3DebugText.visibility = android.view.View.VISIBLE
+        brain3StatusText.text = "🧭 Navigation Mode | Press Vol Up to mark origin"
+
+        // Resume ARCore
+        arSurfaceView.onResume()
+        blindNavManager?.resume()
+
+        currentMode = Mode.NAVIGATION
+        Toast.makeText(this, "🧭 Navigation Mode - Vol Up: Mark/Guide | Vol Down: Exit", Toast.LENGTH_LONG).show()
+    }
+
+    private fun deactivateBrain3() {
+        Log.d(TAG, "🛑 Deactivating Brain 3: Navigation Mode")
+
+        // Pause ARCore
+        arSurfaceView.onPause()
+        blindNavManager?.pause()
+
+        // Hide Brain 3 UI
+        arSurfaceView.visibility = android.view.View.GONE
+        brain3StatusText.visibility = android.view.View.GONE
+        brain3DebugText.visibility = android.view.View.GONE
+
+        // Show Brain 1 UI (default mode)
+        previewView.visibility = android.view.View.VISIBLE
         overlayView.visibility = android.view.View.VISIBLE
 
         Toast.makeText(this, "👁️ Detection Mode Active", Toast.LENGTH_SHORT).show()
@@ -594,6 +816,11 @@ class MainActivity : AppCompatActivity() {
                     }
                     imageProxy.close()
                 }
+                Mode.NAVIGATION -> {
+                    // Brain 3 uses ARCore camera, not CameraX
+                    // Just close the imageProxy
+                    imageProxy.close()
+                }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Frame processing error: ${e.message}", e)
@@ -632,11 +859,23 @@ class MainActivity : AppCompatActivity() {
     // LIFECYCLE & CLEANUP
     // ═══════════════════════════════════════════════════════════════
 
+    override fun onResume() {
+        super.onResume()
+        if (currentMode == Mode.NAVIGATION && brain3Initialized) {
+            blindNavManager?.resume()
+            arSurfaceView.onResume()
+        }
+    }
+
     override fun onPause() {
         super.onPause()
         if (currentMode == Mode.VOICE) {
             voiceManager.stopListening()
             voiceManager.stopSpeaking()
+        }
+        if (currentMode == Mode.NAVIGATION && brain3Initialized) {
+            arSurfaceView.onPause()
+            blindNavManager?.pause()
         }
     }
 
@@ -653,14 +892,18 @@ class MainActivity : AppCompatActivity() {
             locationHelper.stopLocationUpdates()
             lastCapturedFrame?.recycle()
             lastCapturedFrame = null
+            
+            // Brain 3 cleanup
+            blindNavManager?.cleanup()
+            blindNavManager = null
         } catch (e: Exception) {
             Log.e(TAG, "Cleanup error", e)
         }
 
-        Log.d(TAG, "🛑 Dual Brain System Shutdown Complete")
+        Log.d(TAG, "🛑 Triple Brain System Shutdown Complete")
     }
 
     companion object {
-        private const val TAG = "IRIS_DualBrain"
+        private const val TAG = "IRIS_TripleBrain"
     }
 }

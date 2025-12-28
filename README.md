@@ -1,437 +1,374 @@
-# 👁️ IRIS Digital-EYE
+<p align="center">
+  <img src="LOGOIRIS.png" alt="IRIS Logo" width="180"/>
+</p>
 
-### *Intelligent Real-time Inclusive System for the Visually Impaired*
+<h1 align="center">IRIS — Intelligent Real-time Inclusive System</h1>
 
-[![Android](https://img.shields.io/badge/Platform-Android-green.svg)](https://developer.android.com)
-[![Kotlin](https://img.shields.io/badge/Language-Kotlin-purple.svg)](https://kotlinlang.org)
-[![TensorFlow](https://img.shields.io/badge/AI-TensorFlow%20Lite-orange.svg)](https://www.tensorflow.org/lite)
-[![Gemini](https://img.shields.io/badge/LLM-Gemini%203-blue.svg)](https://openrouter.ai)
-[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+<p align="center">
+  <strong>A Triple-Brain AI Navigation System for the Visually Impaired</strong>
+</p>
 
-**An AI-powered Android application that provides real-time environmental awareness and intelligent assistance for vision-impaired individuals.**
+<p align="center">
+  <img src="https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android"/>
+  <img src="https://img.shields.io/badge/Kotlin-1.9+-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin"/>
+  <img src="https://img.shields.io/badge/AI-YOLOv8-FF6F00?style=for-the-badge&logo=tensorflow&logoColor=white" alt="YOLOv8"/>
+  <img src="https://img.shields.io/badge/LLM-Gemini%203%20Flash-4285F4?style=for-the-badge&logo=google&logoColor=white" alt="Gemini"/>
+  <img src="https://img.shields.io/badge/AR-ARCore-000000?style=for-the-badge&logo=google&logoColor=white" alt="ARCore"/>
+  <img src="https://img.shields.io/badge/TTS-ElevenLabs-000000?style=for-the-badge" alt="ElevenLabs"/>
+</p>
 
-[Features](#-features) • [Architecture](#-dual-brain-architecture) • [Installation](#-installation) • [Usage](#-usage) • [API Setup](#-api-configuration) • [Languages](#-language-support) • [Contributing](#-contributing)
-
----
-
-</div>
-
-## 🎯 Overview
-
-IRIS D-EYE is a comprehensive accessibility application designed specifically for blind and visually impaired users. It combines real-time object detection with advanced AI cognition to provide spatial awareness, voice interaction, and intelligent navigation assistance.
-
-### Key Highlights
-
-- 🔊 **Spatial Audio** - 3D sound positioning indicates object direction
-- 📳 **Haptic Feedback** - Vibration patterns for danger warnings
-- 🗣️ **Voice Interaction** - Natural conversation with AI assistant
-- 📍 **GPS Navigation** - Location-aware guidance with local context
-- 🌐 **Multilingual** - English + Tamil with 6 more languages ready
-- 🔒 **Privacy-First** - On-device processing, no data storage
+<p align="center">
+  <a href="#overview">Overview</a> •
+  <a href="#triple-brain-architecture">Architecture</a> •
+  <a href="#key-features">Features</a> •
+  <a href="#technology-stack">Tech Stack</a> •
+  <a href="#installation">Installation</a> •
+  <a href="#usage">Usage</a> •
+  <a href="#api-configuration">API Setup</a>
+</p>
 
 ---
 
-## 🧠 Dual Brain Architecture
+## Overview
 
-IRIS D-EYE operates on a revolutionary **Dual Brain System** that mirrors human cognition:
+**IRIS** (Intelligent Real-time Inclusive System) is a production-grade Android application engineered to empower visually impaired individuals with real-time environmental awareness, intelligent conversational assistance, and autonomous indoor navigation capabilities.
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                        IRIS D-EYE                               │
-│              Intelligent Visual Assistant                        │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-              ┌───────────────┴───────────────┐
-              │                               │
-    ┌─────────▼─────────┐         ┌──────────▼──────────┐
-    │   🧠 BRAIN 1      │         │    🧠 BRAIN 2       │
-    │    DETECTION      │         │     COGNITION       │
-    ├───────────────────┤         ├─────────────────────┤
-    │ • YOLOv8 Object   │         │ • Gemini 3 Flash    │
-    │   Detection       │         │ • Voice Recognition │
-    │ • Spatial Audio   │         │ • GPS Navigation    │
-    │ • Haptic Feedback │         │ • Scene Description │
-    │ • Distance Calc   │         │ • Conversation AI   │
-    │ • Priority Alerts │         │ • Tamil Translation │
-    └───────────────────┘         └─────────────────────┘
-              │                               │
-              │    Real-time Processing       │    Intelligent Response
-              │    (~50ms latency)            │    (2-5s latency)
-              │                               │
-              └───────────────┬───────────────┘
-                              │
-                    ┌─────────▼─────────┐
-                    │  👤 BLIND USER    │
-                    │                   │
-                    │  Audio + Haptic   │
-                    │  Feedback System  │
-                    └───────────────────┘
-```
+Built on a revolutionary **Triple-Brain Architecture**, IRIS seamlessly integrates on-device computer vision, cloud-based large language models, and augmented reality spatial tracking to deliver a comprehensive assistive experience that adapts to the user's context and needs.
 
-### Brain 1: Detection
-
-**Purpose**: Real-time environmental awareness and safety alerts
-
-| Component | Technology | Function |
-|-----------|------------|----------|
-| Object Detection | YOLOv8 (TensorFlow Lite) | Identifies 80+ object classes |
-| Spatial Audio | Android SoundPool | 3D audio positioning (left/center/right) |
-| Haptic System | Android Vibrator | Warning vibration patterns |
-| Distance Estimation | Class-aware calculation | Accurate distance to objects (±0.5m) |
-| Priority Engine | Custom algorithm | Critical dangers first |
-
-**Detection Categories**:
-- 🚗 **Vehicles**: Cars, buses, motorcycles, bicycles
-- 🚶 **People**: Pedestrians, crowds
-- 🪑 **Obstacles**: Chairs, tables, poles, hydrants
-- 🚪 **Navigation**: Doors, stairs, exits, ramps
-
-### Brain 2: Cognition
-
-**Purpose**: Intelligent understanding, voice interaction, and context-aware assistance
-
-| Component | Technology | Function |
-|-----------|------------|----------|
-| Vision LLM | Gemini 3 Flash (OpenRouter) | Image understanding + Q&A |
-| Voice Input | Android SpeechRecognizer | Speech-to-text |
-| Voice Output | Android TextToSpeech | Text-to-speech (multilingual) |
-| GPS | Google Play Services | Location context |
-| Translation | Google ML Kit | On-device language translation |
-| Scene Description | Gemini 2.0 Flash | Periodic environment narration |
+<p align="center">
+  <img src="app/src/main/assets/IRIS12.png" alt="IRIS Brain 1 & 2 Workflow" width="85%"/>
+</p>
 
 ---
 
-## ✨ Features
+## Triple-Brain Architecture
 
-### 🔊 Spatial Audio System
-
-Objects are announced through directional audio:
-- **Left ear** → Object on your left
-- **Right ear** → Object on your right
-- **Both ears** → Object directly ahead
+IRIS operates on three specialized neural subsystems, each optimized for distinct cognitive tasks:
 
 ```
-Distance Zones:
-├── CRITICAL (< 1.0m)  → Immediate vibration + alert
-├── WARNING  (1-2.5m)  → Haptic + voice warning
-└── AWARENESS (2.5-5m) → Voice information only
+╔═══════════════════════════════════════════════════════════════════════════════╗
+║                              IRIS TRIPLE-BRAIN SYSTEM                         ║
+╠═══════════════════════════════════════════════════════════════════════════════╣
+║                                                                               ║
+║   ┌─────────────────┐   ┌─────────────────┐   ┌─────────────────┐            ║
+║   │   🧠 BRAIN 1    │   │   🧠 BRAIN 2    │   │   🧠 BRAIN 3    │            ║
+║   │   DETECTION     │   │   COGNITION     │   │   NAVIGATION    │            ║
+║   ├─────────────────┤   ├─────────────────┤   ├─────────────────┤            ║
+║   │ • YOLOv8        │   │ • Gemini 3 Flash│   │ • ARCore Pose   │            ║
+║   │ • TensorFlow    │   │ • OpenRouter    │   │ • ElevenLabs    │            ║
+║   │ • Spatial Audio │   │ • Voice I/O     │   │ • Turn Tracking │            ║
+║   │ • Haptic Alert  │   │ • GPS Context   │   │ • Return Path   │            ║
+║   └────────┬────────┘   └────────┬────────┘   └────────┬────────┘            ║
+║            │                     │                     │                      ║
+║            └─────────────────────┼─────────────────────┘                      ║
+║                                  │                                            ║
+║                         ┌────────▼────────┐                                   ║
+║                         │  VOLUME CONTROL │                                   ║
+║                         │  VOL↓: Brain 1↔2│                                   ║
+║                         │  VOL↑: Brain 3  │                                   ║
+║                         └─────────────────┘                                   ║
+║                                                                               ║
+╚═══════════════════════════════════════════════════════════════════════════════╝
 ```
 
-### 📳 Haptic Feedback Patterns
+### Brain 1 — Detection (Always-On Awareness)
 
-| Danger Level | Pattern | User Action |
-|--------------|---------|-------------|
-| **CRITICAL** | Long pulse (800ms) | STOP immediately |
-| **Left Warning** | Double pulse | Caution on left |
-| **Right Warning** | Triple pulse | Caution on right |
-| **Center Warning** | Balanced pulse | Obstacle ahead |
+The **Detection Brain** provides continuous environmental monitoring through real-time object detection:
 
-### 🗣️ Voice Interaction
+| Component | Technology | Purpose |
+|-----------|------------|---------|
+| Object Detection | YOLOv8n (TensorFlow Lite) | Identify 80+ object classes at 30+ FPS |
+| Spatial Audio | Android AudioTrack | 3D sound positioning for object direction |
+| Haptic Feedback | VibrationEffect API | Proximity warnings via vibration patterns |
+| Distance Estimation | Bounding-box heuristics | Approximate object distance calculation |
 
-Natural conversation with the AI:
+**Output:** Spoken alerts like *"Person, 2 meters, left"* with corresponding spatial audio cues and haptic pulses for critical proximity warnings.
 
-```
-You: "What's in front of me?"
+---
 
-IRIS: "You're at T Nagar. There's a vegetable vendor 3 meters 
-      to your right. A bus is passing 8 meters to your left. 
-      The path ahead is clear."
+### Brain 2 — Cognition (Intelligent Assistant)
 
-You: "How do I get to Marina Beach?"
+The **Cognition Brain** enables natural language interaction with full scene understanding:
 
-IRIS: "Walk 200 meters ahead to Panagal Park bus stop. Take 
-      MTC bus 21 or 21G. Journey is about 25 minutes. The bus 
-      will stop near the Lighthouse on Beach Road."
-```
+| Component | Technology | Purpose |
+|-----------|------------|---------|
+| Vision LLM | Gemini 3 Flash (OpenRouter) | Scene analysis from camera frames |
+| Text LLM | Gemini 2.0 Flash | Conversational responses |
+| Voice Input | Android SpeechRecognizer | Hands-free voice commands |
+| Voice Output | Android TextToSpeech | Natural speech responses |
+| Location | Google Play Services | GPS context for navigation queries |
+| Translation | ML Kit Translate | Tamil language support |
 
-### 📍 GPS Navigation
+**Interaction Flow:**
+1. User presses **Volume Down** to activate
+2. Speaks natural query: *"What's in front of me?"*
+3. Current camera frame is analyzed by Gemini Vision
+4. Response is spoken with location context: *"You're at Anna Nagar. There's a coffee shop entrance 5 meters ahead with steps."*
 
-Location-aware assistance with local context:
+---
 
-- **Reverse Geocoding**: GPS coordinates → readable addresses
-- **Chennai Navigation**: Built-in knowledge of T Nagar, Marina, Egmore, Mylapore, etc.
-- **Public Transit**: MTC bus routes and Metro connections
-- **Landmark Recognition**: Directions using local landmarks
+### Brain 3 — Navigation (Indoor Pathfinding)
 
-### 🌐 Scene Description
+The **Navigation Brain** provides autonomous indoor navigation using augmented reality:
 
-Automatic background narration every 25 seconds:
+| Component | Technology | Purpose |
+|-----------|------------|---------|
+| Spatial Tracking | Google ARCore | 6-DoF pose estimation |
+| Turn Detection | Quaternion → Euler | Track 45°–135° rotations |
+| Path Memory | Pose Stack | Remember turns for return navigation |
+| Voice Guidance | ElevenLabs TTS | High-quality multilingual speech |
+| Rendering | OpenGL ES 3.0 | AR camera background |
 
-```
-"You're walking on a busy street in the commercial area. 
-There are shops on both sides. A few people are walking 
-ahead of you. Traffic is moderate on your left side."
+<p align="center">
+  <img src="app/src/main/assets/IRIS3.png" alt="IRIS Brain 3 Navigation Workflow" width="85%"/>
+</p>
+
+**Navigation Flow:**
+1. User presses **Volume Up** to activate Navigation Mode
+2. Press **Volume Up** again to mark origin point
+3. Walk freely — system tracks all turns automatically
+4. Press **Volume Up** for return guidance: *"Turn around. Walk 3 meters. Turn left."*
+5. Press **Volume Down** to exit Navigation Mode
+
+---
+
+## Key Features
+
+### Accessibility-First Design
+
+- **Zero Visual UI Dependency** — All interactions via voice and haptics
+- **Simple Controls** — Only volume buttons required for full operation
+- **Continuous Feedback** — Never silent; always informing the user
+- **Offline Capable** — Brain 1 works without internet connectivity
+
+### Intelligent Multimodal Fusion
+
+- **Context Awareness** — GPS location enriches all responses
+- **Scene Memory** — Conversation history for follow-up questions
+- **Adaptive Alerts** — Priority-based object announcements (dangers first)
+- **Language Switching** — Seamless English/Tamil/Hindi transitions
+
+### Privacy & Performance
+
+- **On-Device Detection** — YOLOv8 runs locally, no cloud upload
+- **Minimal Data Transfer** — Only voice queries sent to LLM
+- **Efficient Processing** — Optimized for real-time mobile performance
+- **Battery Conscious** — Lazy initialization for unused features
+
+---
+
+## Technology Stack
+
+### Core Technologies
+
+| Layer | Technology | Version |
+|-------|------------|---------|
+| Platform | Android (Kotlin) | API 26+ (Android 8.0+) |
+| Build System | Gradle (Kotlin DSL) | 8.x |
+| Camera | CameraX | 1.3.1 |
+| ML Runtime | TensorFlow Lite | 2.14.0 |
+| AR Framework | Google ARCore | 1.43.0 |
+| Location | Google Play Services | 21.0.1 |
+
+### AI & ML Services
+
+| Service | Provider | Usage |
+|---------|----------|-------|
+| Vision LLM | Gemini 3 Flash via OpenRouter | Scene understanding from images |
+| Text LLM | Gemini 2.0 Flash via OpenRouter | Conversational responses |
+| Object Detection | YOLOv8n (COCO) | 80-class real-time detection |
+| Translation | Google ML Kit | English ↔ Tamil translation |
+| Speech Synthesis | **ElevenLabs** | Premium multilingual TTS for navigation |
+
+### ElevenLabs Integration
+
+IRIS leverages **ElevenLabs' Eleven Multilingual v2** model for Brain 3 navigation guidance, providing:
+
+- **Natural Human Voice** — High-fidelity speech that's easier to understand in noisy environments
+- **Multilingual Support** — Native-quality voices for English, Hindi, and Tamil
+- **Low Latency** — Streaming audio for real-time navigation commands
+- **Voice Customization** — Male/female voice options per language
+
+```kotlin
+// ElevenLabs TTS integration in BlindNavManager
+private val elevenLabsTTS = ElevenLabsTTS(
+    apiKey = "your-api-key",
+    modelId = "eleven_multilingual_v2"
+)
+
+// High-quality navigation guidance
+elevenLabsTTS.speak(
+    text = "Turn left and walk 5 meters",
+    langCode = "EN",
+    gender = "FEMALE"
+)
 ```
 
 ---
 
-## 📱 Installation
+## Installation
 
 ### Prerequisites
 
-- Android Studio Arctic Fox (2021.3.1) or later
-- Android SDK 26+ (Android 8.0 Oreo)
-- Kotlin 1.9+
-- Physical Android device (emulator not recommended for camera/GPS)
+- Android Studio Hedgehog (2023.1.1) or later
+- Android SDK 26+ (target SDK 36)
+- Physical Android device with:
+  - Camera
+  - Microphone
+  - ARCore support (for Brain 3)
+  - Google Play Services
 
 ### Build Steps
 
 ```bash
-# 1. Clone the repository
+# Clone the repository
 git clone https://github.com/sanggitsaaran/IRIS_D-EYE.git
 cd IRIS_D-EYE
 
-# 2. Open in Android Studio
-# File → Open → Select IRIS_D-EYE folder
+# Build debug APK
+./gradlew assembleDebug
 
-# 3. Wait for Gradle sync to complete
-
-# 4. Connect your Android device (USB debugging enabled)
-
-# 5. Build and run
-# Click Run (▶️) or use Shift+F10
+# Install on connected device
+./gradlew installDebug
 ```
 
-### First Launch
+### APK Location
 
-1. **Grant Permissions**: Camera, Microphone, Location
-2. **Tamil Model Download**: ~30MB (one-time, requires internet)
-3. **Wait for Initialization**: ~5 seconds
-
----
-
-## 🎮 Usage
-
-### Mode Switching
-
-| Action | Mode | Function |
-|--------|------|----------|
-| **App Launch** | Detection Mode | Real-time object detection |
-| **Volume Down** | Toggle | Switch between modes |
-
-### Detection Mode (Brain 1)
-
-- Hold phone in front of you
-- Point camera at surroundings
-- Listen for spatial audio cues
-- Feel vibration warnings
-
-### Cognition Mode (Brain 2)
-
-1. Press **Volume Down** to activate
-2. Wait for "Voice mode activated..."
-3. Ask any question naturally
-4. IRIS responds and auto-listens
-5. Continue conversation
-6. Press **Volume Down** to return
-
-### Voice Commands Examples
-
-| Command | Response Type |
-|---------|---------------|
-| "What's in front of me?" | Scene description |
-| "Describe my surroundings" | Detailed environment |
-| "Where am I?" | Location information |
-| "How do I get to [place]?" | Navigation directions |
-| "Is there a bus stop nearby?" | Local transit info |
-| "What time is it?" | Current time |
-| "Read the sign" | Text recognition |
+```
+app/build/outputs/apk/debug/app-debug.apk
+```
 
 ---
 
-## 🔑 API Configuration
+## Usage
 
-IRIS D-EYE uses **OpenRouter** for unified LLM access.
+### Quick Start
 
-### Current Configuration
+1. **Launch IRIS** — App starts in Detection Mode (Brain 1)
+2. **Grant Permissions** — Camera, Microphone, Location when prompted
+3. **Start Exploring** — Immediate object detection and spatial audio
 
-The app comes pre-configured with a demo API key. For production use:
+### Control Reference
 
-1. Get your API key from [OpenRouter](https://openrouter.ai)
-2. Update in `GeminiBrain.kt` and `LLMGuidanceEngine.kt`:
+| Action | Control | Mode |
+|--------|---------|------|
+| Toggle Detection ↔ Cognition | **Volume Down** | Brain 1 ↔ Brain 2 |
+| Activate Navigation | **Volume Up** | Enter Brain 3 |
+| Mark Origin / Get Guidance | **Volume Up** | While in Brain 3 |
+| Exit Navigation | **Volume Down** | Return to Brain 1 |
+| Toggle Haptics | **Long Press Screen** | Brain 1 only |
 
+### Voice Commands (Brain 2)
+
+- *"What do you see?"*
+- *"Is there a door nearby?"*
+- *"How do I get to the elevator?"*
+- *"What's the weather like?"*
+- *"Read the sign in front of me"*
+
+---
+
+## API Configuration
+
+### Required API Keys
+
+Create accounts and obtain API keys from:
+
+1. **OpenRouter** — [openrouter.ai](https://openrouter.ai) (for Gemini LLM access)
+2. **ElevenLabs** — [elevenlabs.io](https://elevenlabs.io) (for premium TTS)
+
+### Configuration
+
+Update the following files with your API keys:
+
+**GeminiBrain.kt:**
 ```kotlin
 private val apiKey = "your-openrouter-api-key"
 ```
 
-### API Details
-
-| Service | Provider | Model | Purpose |
-|---------|----------|-------|---------|
-| Vision Q&A | OpenRouter | google/gemini-3-flash-preview | Interactive conversation |
-| Scene Description | OpenRouter | google/gemini-2.0-flash-001 | Background narration |
-| Translation | Google ML Kit | On-device | Tamil/Hindi translation |
-
-### Rate Limits
-
-- OpenRouter Free Tier: ~100 requests/day
-- Recommended: $5/month for unlimited use
-
----
-
-## 🌏 Language Support
-
-### Currently Active
-
-| Language | Code | TTS | Translation | Status |
-|----------|------|-----|-------------|--------|
-| **English** | en | ⭐⭐⭐⭐⭐ | Native | ✅ Active |
-| **Tamil** | ta | ⭐⭐⭐⭐ | ML Kit | ✅ Active |
-
-### Ready to Enable
-
-To enable additional languages, change one line in `LLMGuidanceEngine.kt`:
-
+**BlindNavManager.kt:**
 ```kotlin
-language = "hi"  // Hindi
-language = "te"  // Telugu
-language = "kn"  // Kannada
-language = "ml"  // Malayalam
-language = "bn"  // Bengali
-language = "mr"  // Marathi
+private val elevenLabsApiKey = "your-elevenlabs-api-key"
 ```
 
-### Translation Pipeline
-
-```
-LLM Response (English)
-         ↓
-Google ML Kit (On-Device, <100ms)
-         ↓
-Tamil/Hindi Text
-         ↓
-Android TTS (Native Voice)
-         ↓
-User Hears Native Language
-```
-
-**Benefits**:
-- 🔒 Privacy: Translation happens on-device
-- ⚡ Speed: <100ms translation time
-- 📴 Offline: Works after initial model download
-- 💰 Free: No translation API costs
+> ⚠️ **Security Note:** For production deployment, store API keys in `local.properties` or use Android's EncryptedSharedPreferences.
 
 ---
 
-## 🏗️ Project Structure
+## Project Structure
 
 ```
 IRIS_D-EYE/
 ├── app/
 │   ├── src/main/
 │   │   ├── java/com/example/iris_chennai/
-│   │   │   ├── MainActivity.kt          # App entry, mode switching
-│   │   │   ├── ObjectDetectorHelper.kt  # Brain 1: YOLO detection
-│   │   │   ├── GeminiBrain.kt           # Brain 2: Vision LLM
-│   │   │   ├── ConversationalManager.kt # Conversation memory
-│   │   │   ├── VoiceManager.kt          # Speech I/O
-│   │   │   ├── LocationHelper.kt        # GPS services
-│   │   │   ├── LLMGuidanceEngine.kt     # Scene description + Tamil
+│   │   │   ├── MainActivity.kt          # Triple-Brain coordinator
+│   │   │   ├── ObjectDetectorHelper.kt  # Brain 1: YOLO + Spatial Audio
+│   │   │   ├── LLMGuidanceEngine.kt     # Brain 1: Alert prioritization
+│   │   │   ├── GeminiBrain.kt           # Brain 2: OpenRouter/Gemini
+│   │   │   ├── VoiceManager.kt          # Brain 2: Speech I/O
+│   │   │   ├── ConversationalManager.kt # Brain 2: Context management
+│   │   │   ├── LocationHelper.kt        # Brain 2: GPS integration
+│   │   │   ├── BlindNavManager.kt       # Brain 3: ARCore navigation
+│   │   │   ├── ElevenLabsTTS.kt         # Brain 3: Premium TTS
 │   │   │   └── OverlayView.kt           # Detection visualization
 │   │   ├── assets/
 │   │   │   ├── yolov8n_float16.tflite   # Detection model
-│   │   │   └── labels.txt               # Object class labels
-│   │   ├── res/                         # Resources
-│   │   └── AndroidManifest.xml          # Permissions
-│   └── build.gradle.kts                 # Dependencies
-├── gradle/
-├── build.gradle.kts
-├── settings.gradle.kts
-└── README.md
+│   │   │   └── labels.txt               # COCO class labels
+│   │   └── AndroidManifest.xml
+│   └── build.gradle.kts
+├── LOGOIRIS.png                          # Project logo
+├── README.md
+└── build.gradle.kts
 ```
 
 ---
 
-## 🔧 Technical Specifications
+## System Requirements
 
 ### Minimum Requirements
 
 | Requirement | Specification |
 |-------------|---------------|
-| Android Version | 8.0 (API 26)+ |
-| RAM | 3 GB minimum |
+| Android Version | 8.0 (API 26) |
+| RAM | 4 GB |
 | Storage | 200 MB |
-| Camera | Any rear camera |
-| Sensors | GPS, Accelerometer |
-| Network | Required for LLM features |
+| Camera | Rear-facing |
+| Network | Required for Brain 2 & 3 |
 
-### Recommended Specs
+### Recommended for Optimal Performance
 
 | Requirement | Specification |
 |-------------|---------------|
-| Android Version | 11.0+ |
-| RAM | 4 GB+ |
-| GPU | Adreno 600+ / Mali-G72+ |
-| Network | 4G/WiFi |
-
-### Performance Metrics
-
-| Metric | Brain 1 | Brain 2 |
-|--------|---------|---------|
-| Latency | 50-100ms | 2-5 seconds |
-| FPS | 10-15 | N/A |
-| Battery | ~20%/hour | ~5%/hour |
-| Accuracy | 85-90% | Very High |
+| Android Version | 12+ (API 31+) |
+| RAM | 6+ GB |
+| Processor | Snapdragon 700+ series |
+| ARCore | Certified device |
 
 ---
 
-## 🔒 Privacy & Security
+## Acknowledgments
 
-### Data Handling
+IRIS was developed with the support of cutting-edge AI platforms:
 
-| Data Type | Storage | Transmission |
-|-----------|---------|--------------|
-| Camera Frames | Memory only | Sent to LLM (HTTPS) |
-| Voice Input | Memory only | Processed locally |
-| GPS Location | Memory only | Sent to LLM for context |
-| Conversations | Not stored | Per-session only |
-
-### Security Features
-
-- ✅ HTTPS-only API communication
-- ✅ No persistent data storage
-- ✅ No user tracking
-- ✅ On-device translation
-- ✅ Runtime permission model
+- **Google** — ARCore, ML Kit, Play Services, Gemini
+- **OpenRouter** — Unified LLM API access
+- **ElevenLabs** — State-of-the-art voice synthesis
+- **TensorFlow** — Mobile ML runtime
+- **Ultralytics** — YOLOv8 architecture
 
 ---
 
-## 🤝 Contributing
+## Team
 
-We welcome contributions! Please follow these steps:
-
-1. **Fork** the repository
-2. **Create** a feature branch (`git checkout -b feature/AmazingFeature`)
-3. **Commit** your changes (`git commit -m 'Add AmazingFeature'`)
-4. **Push** to the branch (`git push origin feature/AmazingFeature`)
-5. **Open** a Pull Request
-
-### Areas for Contribution
-
-- 🌐 Additional language support
-- 🎯 Improved object detection models
-- 🔊 Enhanced spatial audio algorithms
-- 📱 UI/UX accessibility improvements
-- 📖 Documentation and tutorials
-- 🧪 Testing with visually impaired users
+Developed by **Team IRIS** for accessibility innovation.
 
 ---
 
-## 🙏 Acknowledgments
+<p align="center">
+  <strong>IRIS — Empowering Independence Through Intelligent Vision</strong>
+</p>
 
-- **TensorFlow Lite** - On-device ML inference
-- **YOLOv8** - Object detection architecture
-- **OpenRouter** - Unified LLM API access
-- **Google Gemini** - Vision-language model
-- **Google ML Kit** - On-device translation
-- **Android Jetpack** - CameraX, Lifecycle
-
----
-
-<div align="center">
-
-### 🌟 Making the World More Accessible 🌟
-
-*Built with ❤️ for the visually impaired community*
-
-**If this project helps you, please ⭐ star the repository!**
+<p align="center">
+  <em>"Technology should adapt to people, not the other way around."</em>
+</p>
