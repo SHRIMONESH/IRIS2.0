@@ -54,10 +54,10 @@ class MainActivity : AppCompatActivity() {
     private var blindNavManager: BlindNavManager? = null
 
     // ═══════════════════════════════════════════════════════════════
-    // BRAIN 2: COGNITION COMPONENTS (Gemini + GPS + Voice + LLM)
+    // BRAIN 2: COGNITION COMPONENTS (Groq LLM + GPS + Voice)
     // ═══════════════════════════════════════════════════════════════
     private lateinit var voiceManager: VoiceManager
-    private lateinit var geminiBrain: GeminiBrain
+    private lateinit var groqBrain: GroqBrain
     private lateinit var conversationManager: ConversationManager
     private lateinit var locationHelper: LocationHelper
 
@@ -67,7 +67,7 @@ class MainActivity : AppCompatActivity() {
 
     private enum class Mode {
         DETECTION,  // Brain 1: YOLO object detection + spatial audio + haptics
-        VOICE,      // Brain 2: Cognition (Gemini + GPS + Voice + Scene Description)
+        VOICE,      // Brain 2: Cognition (Groq LLM + GPS + Voice + Scene Description)
         NAVIGATION  // Brain 3: BlindNav (ARCore + Turn Detection + Voice Guidance)
     }
 
@@ -285,7 +285,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ═══════════════════════════════════════════════════════════════
-    // BRAIN 2: COGNITION INITIALIZATION (Gemini + GPS + Voice + LLM)
+    // BRAIN 2: COGNITION INITIALIZATION (Groq LLM + GPS + Voice)
     // ═══════════════════════════════════════════════════════════════
 
     private fun initializeBrain2() {
@@ -327,11 +327,11 @@ class MainActivity : AppCompatActivity() {
                 }
             )
 
-            // Initialize GeminiBrain (OpenRouter/Gemini 3 Flash)
-            geminiBrain = GeminiBrain()
+            // Initialize GroqBrain (Groq API - NO GEMINI)
+            groqBrain = GroqBrain()
 
             // Initialize ConversationManager
-            conversationManager = ConversationManager(geminiBrain)
+            conversationManager = ConversationManager(groqBrain)
 
             // Initialize LocationHelper for GPS context
             locationHelper = LocationHelper(
@@ -354,7 +354,7 @@ class MainActivity : AppCompatActivity() {
                 }
             )
 
-            Log.d(TAG, "✅ Brain 2: Cognition initialized (Gemini + GPS + Voice)")
+            Log.d(TAG, "✅ Brain 2: Cognition initialized (Groq LLM + GPS + Voice)")
         } catch (e: Exception) {
             Log.e(TAG, "❌ Failed to initialize Brain 2: Cognition", e)
             Toast.makeText(this, "Voice/GPS mode not available", Toast.LENGTH_SHORT).show()
@@ -888,7 +888,7 @@ class MainActivity : AppCompatActivity() {
         try {
             voiceManager.cleanup()
             conversationManager.clearConversation()
-            geminiBrain.clearCache()
+            groqBrain.clearCache()
             locationHelper.stopLocationUpdates()
             lastCapturedFrame?.recycle()
             lastCapturedFrame = null

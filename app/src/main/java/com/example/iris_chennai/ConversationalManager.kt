@@ -2,7 +2,7 @@ package com.example.iris
 
 import android.graphics.Bitmap
 import android.util.Log
-import com.example.iris_chennai.GeminiBrain
+import com.example.iris_chennai.GroqBrain
 import com.example.iris_chennai.LocationInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -13,7 +13,7 @@ data class Message(
     val timestamp: Long = System.currentTimeMillis()
 )
 
-class ConversationManager(private val geminiBrain: GeminiBrain) {
+class ConversationManager(private val groqBrain: GroqBrain) {
 
     private val tag = "IRIS_CONV"
     private val conversationHistory = mutableListOf<Message>()
@@ -93,15 +93,15 @@ class ConversationManager(private val geminiBrain: GeminiBrain) {
                 // Build comprehensive prompt with conversation history and location
                 val conversationPrompt = buildConversationPrompt(userMessage)
 
-                Log.d(tag, "Sending request to Gemini 3 Flash via OpenRouter...")
+                Log.d(tag, "Sending request to Groq LLM...")
 
-                val response = geminiBrain.analyze(currentImage!!, conversationPrompt)
+                val response = groqBrain.analyze(currentImage!!, conversationPrompt)
 
                 if (!response.startsWith("Error:")) {
                     addAssistantMessage(response)
-                    Log.d(tag, "Successfully got response from Gemini 3")
+                    Log.d(tag, "Successfully got response from Groq")
                 } else {
-                    Log.e(tag, "Error from Gemini 3: $response")
+                    Log.e(tag, "Error from Groq: $response")
                 }
 
                 response
@@ -114,23 +114,20 @@ class ConversationManager(private val geminiBrain: GeminiBrain) {
 
     /**
      * ✅ Brain 3: Enhanced prompt builder with location awareness
+     * Works with Groq's vision model (meta-llama/llama-4-scout-17b-16e-instruct)
      */
     private fun buildConversationPrompt(currentUserMessage: String): String {
         val prompt = StringBuilder()
 
-        // System instructions with location capabilities
-        prompt.append("You are IRIS, a helpful AI vision and navigation assistant for blind/visually impaired users in India. ")
-        prompt.append("You can see what the user sees through their camera. ")
-
-        // ✅ Brain 3: Add navigation capabilities
-        prompt.append("You also have access to their GPS location for navigation assistance. ")
-        prompt.append("When asked about location or directions, provide practical local navigation advice. ")
-        prompt.append("For bus/transit directions in Chennai, provide specific MTC bus route numbers and landmarks. ")
-        prompt.append("Always mention recognizable landmarks to help the user navigate independently. ")
+        // Clear instructions for VISION model to LOOK at the image
+        prompt.append("You are IRIS, an AI VISION assistant for blind users. ")
+        prompt.append("CRITICAL: You MUST describe what you SEE in the camera image! ")
+        prompt.append("Look at the actual image content - describe objects, people, text, buildings, roads, obstacles. ")
+        prompt.append("Combine what you see with the GPS location context provided. ")
 
         // ✅ Add current location context if available
         if (currentLocation != null) {
-            prompt.append("\n\n📍 USER'S CURRENT LOCATION:\n")
+            prompt.append("\n\n📍 GPS LOCATION (combine with what you SEE):\n")
             prompt.append(currentLocation!!.toPromptContext())
             prompt.append("\n")
 
@@ -195,27 +192,28 @@ class ConversationManager(private val geminiBrain: GeminiBrain) {
 
         // First message gets special instructions
         if (conversationHistory.size == 1) {
-            prompt.append("\n\nThe user just activated voice mode. ")
+            prompt.append("\n\n📷 LOOK AT THE IMAGE and respond to: ")
 
             when {
                 isLocationQuery -> {
-                    prompt.append("Provide a helpful response with: ")
-                    prompt.append("1) Current location name and area, ")
-                    prompt.append("2) What this area is known for, ")
-                    prompt.append("3) Any nearby landmarks visible in the camera image. ")
-                    prompt.append("Keep it under 3 sentences.")
+                    prompt.append("\"$currentUserMessage\"\n")
+                    prompt.append("1) DESCRIBE what you see in the image - buildings, signs, roads, people\n")
+                    prompt.append("2) Combine with GPS: ${currentLocation?.locality ?: "unknown"}\n")
+                    prompt.append("3) Mention visible landmarks\n")
+                    prompt.append("Keep it under 60 words.")
                 }
                 isDirectionQuery -> {
-                    prompt.append("Provide navigation guidance with: ")
-                    prompt.append("1) Specific MTC bus route numbers (if in Chennai), ")
-                    prompt.append("2) Nearest bus stop with recognizable landmarks, ")
-                    prompt.append("3) Which direction to walk and approximate distance, ")
-                    prompt.append("4) Approximate travel time. ")
-                    prompt.append("Be specific about landmarks the user can ask others to confirm.")
+                    prompt.append("\"$currentUserMessage\"\n")
+                    prompt.append("1) Describe what's visible in the direction they need to go\n")
+                    prompt.append("2) Mention obstacles or landmarks visible in the image\n")
+                    prompt.append("3) Give specific directions using what you see\n")
+                    prompt.append("Keep it under 60 words.")
                 }
                 else -> {
-                    prompt.append("Analyze the image carefully and answer: $currentUserMessage\n")
-                    prompt.append("Keep your response under 3 sentences unless asked for more detail.")
+                    prompt.append("\"$currentUserMessage\"\n")
+                    prompt.append("DESCRIBE what you see in the image that relates to their question.\n")
+                    prompt.append("Be specific about objects, their positions (left/right/ahead), colors, and text.\n")
+                    prompt.append("Keep it under 60 words.")
                 }
             }
         } else {

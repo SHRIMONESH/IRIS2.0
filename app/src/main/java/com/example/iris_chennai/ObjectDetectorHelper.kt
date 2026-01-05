@@ -142,11 +142,11 @@ class ObjectDetectorHelper(
         setupAccessibility()
         loadUserPreferences()
 
-        // ✅ Initialize LLM Guidance (uses OpenRouter API)
+        // ✅ Initialize LLM Guidance (uses Groq API)
         llmGuidance = LLMGuidance(
             context = context
         )
-        Log.d(TAG, "🧠 Brain 2: Cognition Engine initialized")
+        Log.d(TAG, "🧠 Brain 2: Cognition Engine initialized (Groq)")
     }
 
     private fun setupObjectDetector() {

@@ -26,6 +26,14 @@ class VoiceManager(
     private var isTtsReady = false
     private var isListening = false
 
+    // Retry management to prevent infinite loops
+    private var consecutiveNoMatchCount = 0
+    private val MAX_CONSECUTIVE_NO_MATCH = 3
+    private val RETRY_DELAY_MS = 1500L
+
+    // Flag to control auto-listening behavior
+    private var autoListenEnabled = true
+
     // Main thread handler for thread-safe operations
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -162,22 +170,51 @@ class VoiceManager(
 
                     Log.e(TAG, "Recognition error: $errorMessage")
 
-                    // Don't show error for "no match" or "timeout" - just retry
-                    if (error != SpeechRecognizer.ERROR_NO_MATCH &&
-                        error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                    // Handle no match/timeout errors with retry limit
+                    if (error == SpeechRecognizer.ERROR_NO_MATCH ||
+                        error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
                     ) {
-                        onError(errorMessage)
-                    } else {
-                        // Auto-retry after no match/timeout
+                        consecutiveNoMatchCount++
+                        Log.d(TAG, "No match count: $consecutiveNoMatchCount / $MAX_CONSECUTIVE_NO_MATCH")
+
+                        if (consecutiveNoMatchCount >= MAX_CONSECUTIVE_NO_MATCH) {
+                            // Too many consecutive failures - pause and notify user
+                            Log.w(TAG, "Max no-match retries reached, pausing auto-listen")
+                            consecutiveNoMatchCount = 0
+                            // Wait longer before next retry to avoid spam
+                            mainHandler.postDelayed({
+                                if (autoListenEnabled) {
+                                    startListening()
+                                }
+                            }, 5000L) // 5 second pause after max retries
+                        } else {
+                            // Auto-retry after no match/timeout with delay
+                            mainHandler.postDelayed({
+                                if (autoListenEnabled) {
+                                    startListening()
+                                }
+                            }, RETRY_DELAY_MS)
+                        }
+                    } else if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
+                        // Wait and retry if recognizer was busy
                         mainHandler.postDelayed({
-                            startListening()
-                        }, 500)
+                            if (autoListenEnabled) {
+                                startListening()
+                            }
+                        }, 2000L)
+                    } else {
+                        // For other errors, notify the user
+                        consecutiveNoMatchCount = 0
+                        onError(errorMessage)
                     }
                 }
 
                 override fun onResults(results: Bundle?) {
                     isListening = false
                     onListeningStateChanged(false)
+
+                    // Reset no-match counter on successful recognition
+                    consecutiveNoMatchCount = 0
 
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     if (!matches.isNullOrEmpty()) {
@@ -223,9 +260,15 @@ class VoiceManager(
             )
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.US)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3) // Get more results for better matching
+            
+            // Increased silence thresholds for better speech detection
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1000L)
+            
+            // Prefer offline recognition if available (faster, more reliable)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         }
 
         try {
@@ -252,6 +295,21 @@ class VoiceManager(
     }
 
     /**
+     * Enable or disable auto-listening after errors/timeouts
+     */
+    fun setAutoListenEnabled(enabled: Boolean) {
+        autoListenEnabled = enabled
+        Log.d(TAG, "Auto-listen ${if (enabled) "enabled" else "disabled"}")
+    }
+
+    /**
+     * Reset the consecutive no-match counter
+     */
+    fun resetNoMatchCounter() {
+        consecutiveNoMatchCount = 0
+    }
+
+    /**
      * Check if currently listening
      */
     fun isCurrentlyListening(): Boolean = isListening
@@ -262,6 +320,10 @@ class VoiceManager(
     fun cleanup() {
         mainHandler.post {
             try {
+                // Disable auto-listen before cleanup
+                autoListenEnabled = false
+                consecutiveNoMatchCount = 0
+
                 speechRecognizer?.destroy()
                 speechRecognizer = null
 

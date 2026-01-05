@@ -394,9 +394,9 @@ class BlindNavManager(
     
     private fun speak(text: String) {
         // Try ElevenLabs first, fallback to Android TTS
-        elevenTTS?.speak(text, currentLanguage, currentGender) {
+        elevenTTS?.speak(text, currentLanguage, ElevenLabsTTS.PRIORITY_NORMAL) {
             // Fallback to Android TTS
-            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, null)
+            tts?.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "iris_nav")
         }
     }
     

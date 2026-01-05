@@ -55,7 +55,7 @@ data class PrioritizedObject(
 
 class LLMGuidance(
     private val context: Context,
-    private val openRouterApiKey: String = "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",
+    private val groqApiKey: String = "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",
     private val language: String = "ta"  // "ta" for Tamil, "en" for English
 ) {
 
@@ -644,6 +644,7 @@ English only:
 
     /**
      * Call Groq API (English prompts)
+     * Uses llama-3.1-8b-instant for fast responses (500 tokens/sec)
      */
     private suspend fun callGroqAPI(prompt: String): String? = withContext(Dispatchers.IO) {
         try {
@@ -654,36 +655,42 @@ English only:
                 put("content", prompt)
             })
 
+            // ✅ Using llama-3.1-8b-instant - Fast and reliable
             val requestBody = JSONObject().apply {
-                put("model", "google/gemini-2.0-flash-001")
+                put("model", "llama-3.1-8b-instant")
                 put("messages", messagesArray)
                 put("max_tokens", 100)
                 put("temperature", 0.4)
             }
 
+            Log.d(TAG, "📤 Calling Groq API...")
+
             val request = Request.Builder()
-                .url("https://openrouter.ai/api/v1/chat/completions")
-                .addHeader("Authorization", "Bearer $openRouterApiKey")
-                .addHeader("HTTP-Referer", "https://iris-deye.app")
-                .addHeader("X-Title", "IRIS-DEYE")
+                .url("https://api.groq.com/openai/v1/chat/completions")
+                .addHeader("Authorization", "Bearer $groqApiKey")
+                .addHeader("Content-Type", "application/json")
                 .post(requestBody.toString().toRequestBody("application/json".toMediaType()))
                 .build()
 
             httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    Log.e(TAG, "OpenRouter API failed: ${response.code}")
+                    val errorBody = response.body?.string()
+                    Log.e(TAG, "Groq API failed: ${response.code}")
+                    Log.e(TAG, "Error body: $errorBody")
                     return@withContext null
                 }
 
                 val body = response.body?.string() ?: return@withContext null
                 val json = JSONObject(body)
-                json.getJSONArray("choices")
+                val content = json.getJSONArray("choices")
                     .getJSONObject(0)
                     .getJSONObject("message")
                     .getString("content")
+                Log.d(TAG, "✅ Groq response: ${content.take(50)}...")
+                content
             }
         } catch (e: Exception) {
-            Log.e(TAG, "OpenRouter API error: ${e.message}", e)
+            Log.e(TAG, "Groq API error: ${e.message}", e)
             null
         }
     }
